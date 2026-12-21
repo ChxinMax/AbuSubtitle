@@ -4688,15 +4688,8 @@ function ExportCenter() {
           </button>
         </div>
         <div className="export-card">
-          <h3>绿幕 MP4</h3>
-          <p>纯绿底 + 高对比字幕，供 OBS / 剪辑软件色度键抠像，叠加到任意画面上。</p>
-          <button className="btn" disabled={!p || !!videoBusy} onClick={() => renderVideo('green')}>
-            {videoBusy === 'green' ? '渲染中…' : '▶ 生成绿幕 MP4'}
-          </button>
-        </div>
-        <div className="export-card">
           <h3>纯色背景 MP4 <span className="count">按预览底色</span></h3>
-          <p>用你在预览里设定的底色生成纯色背景字幕片，保留正常走字与描边，并带上原声。底色：</p>
+          <p>用你在预览里设定的底色生成纯色背景字幕片，保留正常走字与描边，并带上原声。底色可选黑 / 绿 / 红；要真正无抠像叠加请用下面的透明 MOV。底色：</p>
           <div className="solid-bg-pick" style={{ display: 'flex', gap: 8, margin: '10px 0' }}>
             {['black', 'green', 'red'].map(c => <button key={c}
               className={'transport-bgbtn' + (solidBg === c ? ' on' : '')}
