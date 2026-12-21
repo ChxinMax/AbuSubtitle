@@ -604,7 +604,7 @@ function ModeTabs({ active = 'karaoke', onSelect }) {
 const clampLayout = (v, min, max, fallback) => Number.isFinite(v) ? Math.max(min, Math.min(max, v)) : fallback;
 const DEFAULT_LAYOUT = { leftW: 340, rightW: 300, bottomH: 188 };
 
-function StudioFrame({ project, dirty, mode, onModeChange, go, health, left, right, bottom, children, onSave, onSaveAs, onClose, onExport, onEditAction = null, onCanvasChange = null, onRename = null, onUndo = null, canUndo = false }) {
+function StudioFrame({ project, dirty, mode, onModeChange, go, health, left, right, bottom, children, onSave, onSaveAs, onClose, onExport, onEditAction = null, onCanvasChange = null, onRename = null, onUndo = null, canUndo = false, onRedo = null, canRedo = false }) {
   const p = project;
   const { createProject } = useContext(AppCtx);
   // ===== 可拖拽面板布局：左栏宽 / 右栏宽 / 底部时间轴高（持久化到 localStorage） =====
@@ -712,6 +712,8 @@ function StudioFrame({ project, dirty, mode, onModeChange, go, health, left, rig
       case 'new': createProject('未命名工程'); break;
       case 'save': if (onSave) onSave(); break;
       case 'saveas': if (onSaveAs) onSaveAs(); break;
+      case 'undo': if (onUndo) onUndo(); break;
+      case 'redo': if (onRedo) onRedo(); break;
       case 'close': if (onClose) onClose(); break;
       case 'resetLayout':
         setLayout({ ...baselineRef.current });
@@ -728,7 +730,8 @@ function StudioFrame({ project, dirty, mode, onModeChange, go, health, left, rig
   const renderMenuItems = (items) => items.map((it, i) => {
     if (it[0] === '-') return <div className="studio-menu-sep" key={'sep' + i}></div>;
     const [label, action, opts] = it;
-    return <button key={label + i} onClick={() => runAction(action, opts)}>{label}</button>;
+    return <button key={label + i} disabled={!!(opts && opts.disabled)}
+      onClick={() => runAction(action, opts)}>{label}</button>;
   });
   // 模式切换：主编辑器传了 onModeChange 就原地切工程；直播/空编辑器等无回调页面按模式跳对应入口
   const changeMode = (m) => {
@@ -757,6 +760,11 @@ function StudioFrame({ project, dirty, mode, onModeChange, go, health, left, rig
       ['返回首页', '/AbuSubtitle'],
     ] },
     { label: '编辑', items: [
+      ...(onUndo ? [
+        ['↶ 撤销 (Ctrl+Z)', 'undo', { disabled: !canUndo }],
+        ['↷ 重做 (Ctrl+Shift+Z)', 'redo', { disabled: !canRedo }],
+        '-',
+      ] : []),
       ['字幕编辑器（新建空白）', 'new'],
       ['质检 QC', '/qc'],
       ['双语翻译', '/bilingual'],
@@ -859,8 +867,6 @@ function StudioFrame({ project, dirty, mode, onModeChange, go, health, left, rig
           : <span className={'proj-rename' + (onRename ? '' : ' readonly')} title={onRename ? '点击重命名工程' : ''} onClick={beginRename}>
               项目名称：{p?.name || '未命名工程'}{onRename && <span className="proj-rename-pen">✎</span>}{dirty && <i className="studio-dirty" title="有未保存修改">●</i>}
             </span>}
-          {onUndo && <span className="studio-meta-divider"></span>}
-          {onUndo && <button className="studio-undo-btn" title="撤销 (Ctrl+Z)" disabled={!canUndo} onClick={onUndo}><span className="undo-ico">↶</span>撤销</button>}
       </div>
       <div className="studio-body">
         <aside className="studio-left">{left}</aside>
@@ -3397,7 +3403,8 @@ function Editor() {
       onSeek={t => { setTime(t); setPlaying(false); }} />}
     onSave={save} onSaveAs={saveAsCopy} onClose={closeProject} onExport={() => go('/export')}
     onEditAction={handleEditAction} onCanvasChange={patchCanvas} onRename={renameProject}
-    onUndo={undo} canUndo={undoRef.current.length > 0}>{center}
+    onUndo={undo} canUndo={undoRef.current.length > 0}
+    onRedo={redo} canRedo={redoRef.current.length > 0}>{center}
     {showWysiwyg && <div className="wysiwyg-modal" onClick={() => setShowWysiwyg(false)}>
       <div className="wysiwyg-box" onClick={e => e.stopPropagation()}>
         <div className="wysiwyg-head"><b>真实烧录帧 · {tc(time)}</b><button onClick={() => setShowWysiwyg(false)}>✕</button></div>
