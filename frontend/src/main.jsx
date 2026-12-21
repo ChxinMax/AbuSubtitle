@@ -5,7 +5,7 @@ import { renderFxText, paintFxSample, paintLayoutSample, paintSceneSample, karao
 import { FX_TEMPLATES, FX_CATEGORIES, FX_TAGS, FX_BY_ID, fxToStyle, fxCatsForMode, fxDefaultCat, fxAllowedForMode } from './fx-presets.js';
 import { LAYOUT_PRESETS, LAYOUT_CATEGORIES, LAYOUT_BY_ID, layoutToStyle } from './layout-presets.js';
 import { allRenderTracks, trackStyle, trackSubs, mainTrackExclusions, SCENE_TEMPLATES, SCENE_CATEGORIES, SCENE_BY_ID, applySceneTemplate, TRACK_ROLES, TRACK_COLORS, makeTrack, ensureDefaultTracks, AUX_TRACK_ID } from './track-model.js';
-import { normalizeFont, fontLabel, fontInstalled, isBundledFont, loadBundledFonts, DEFAULT_FONT } from './font-utils.js';
+import { normalizeFont, fontLabel, fontInstalled, isBundledFont, loadBundledFonts, configureFontMappings, DEFAULT_FONT } from './font-utils.js';
 import { karaTiming, remapSyllablesForDelay } from './karaoke-timing.js';
 import './style.css';
 
@@ -1958,8 +1958,10 @@ function Editor() {
   // 系统字体：从后端枚举本机真实字体，同时拿到随软件分发的内置字体清单
   useEffect(() => {
     let alive = true;
-    api.fontsFull().then(({ fonts, bundled }) => {
+    api.fontsFull().then(({ fonts, bundled, aliases, labels }) => {
       if (!alive) return;
+      // 字体别名/标签以后端为单一真源；未下发时用 font-utils 内置兜底值
+      if (aliases || labels) configureFontMappings({ aliases, labels });
       if (fonts.length) setSystemFonts(fonts);
       if (bundled.length) setBundledFonts(bundled);
     }).catch(() => {});

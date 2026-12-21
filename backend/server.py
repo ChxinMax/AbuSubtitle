@@ -142,6 +142,13 @@ BUNDLED_FONT_FILES = set(BUNDLED_FONTS.values()) | {"GlowSansSC-Normal-Bold.otf"
 # 内置字体对外展示的规范族名（下拉框/别名判断用）
 BUNDLED_FAMILIES = ["思源黑体", "思源宋体 CN", "Zhi Mang Xing", "LXGW WenKai TC",
                     "Glow Sans SC", "Smiley Sans"]
+# 内置字体族名 -> 界面中文显示名（单一真源，前端 /api/fonts 下发后不再硬编码）
+BUNDLED_FAMILY_LABELS = {
+    "Zhi Mang Xing": "志莽行书 · 内置",
+    "LXGW WenKai TC": "霞鹜文楷 · 内置",
+    "Glow Sans SC": "未来荧黑 · 内置",
+    "Smiley Sans": "得意黑 · 内置",
+}
 
 
 def bundled_font_rel():
@@ -2564,7 +2571,9 @@ class Handler(BaseHTTPRequestHandler):
             self._json({"ok": True, "templates": load_templates()})
             return
         if path == "/api/fonts":
-            self._json({"ok": True, "fonts": list_system_fonts(), "bundled": BUNDLED_FAMILIES})
+            # 字体映射的单一真源：前端不再硬编码别名/标签，改用这里下发的数据。
+            self._json({"ok": True, "fonts": list_system_fonts(), "bundled": BUNDLED_FAMILIES,
+                        "aliases": _BUNDLED_ALIAS_TO_CANON, "labels": BUNDLED_FAMILY_LABELS})
             return
         if path == "/api/fonts/bundled":
             self._json({"ok": True, "fonts": BUNDLED_FAMILIES})

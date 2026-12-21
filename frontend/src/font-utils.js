@@ -23,10 +23,43 @@ export const FONT_GENERIC_MAP = {
 // 默认字体：具体字体名，不用 CSS 通用族名，保证三端一致
 export const DEFAULT_FONT = 'Microsoft YaHei';
 
+// ---------------------------------------------------------------------------
+// 字体映射的单一真源在后端 server.py（/api/fonts 下发 aliases + labels）。
+// 下面两份是「接口尚未加载时」的兜底默认值，必须与后端一致，由 tests/parity 对拍锁定。
+// 启动时调用 configureFontMappings() 用后端数据覆盖，之后以后端为准。
+// ---------------------------------------------------------------------------
+let bundledAliases = {
+  '志莽行书': 'Zhi Mang Xing',
+  '霞鹜文楷': 'LXGW WenKai TC',
+  '霞鹜文楷 tc': 'LXGW WenKai TC',
+  '未来荧黑': 'Glow Sans SC',
+  '未来荧黑 glow sans sc': 'Glow Sans SC',
+  '得意黑': 'Smiley Sans',
+  '得意黑 smiley sans': 'Smiley Sans',
+};
+let bundledLabels = {
+  'Zhi Mang Xing': '志莽行书 · 内置',
+  'LXGW WenKai TC': '霞鹜文楷 · 内置',
+  'Glow Sans SC': '未来荧黑 · 内置',
+  'Smiley Sans': '得意黑 · 内置',
+};
+
+/** 用后端 /api/fonts 下发的映射覆盖兜底值（单一真源）。 */
+export function configureFontMappings({ aliases, labels } = {}) {
+  if (aliases && typeof aliases === 'object') bundledAliases = aliases;
+  if (labels && typeof labels === 'object') bundledLabels = labels;
+}
+
+/** 返回当前兜底映射（对拍测试用；调用 configureFontMappings 后为后端真源值）。 */
+export function getFontMappings() {
+  return { aliases: { ...bundledAliases }, labels: { ...bundledLabels } };
+}
+
 /**
  * 把任意字体值规范化成单个字体名。
  * - 复合 CSS 字体串（"SimSun, serif"）取第一段
  * - CSS 通用族名映射成具体字体名
+ * - 中文别名映射成内置字库真实族名
  * - 去引号、去首尾空白
  */
 export function normalizeFont(value, fallback = DEFAULT_FONT) {
@@ -34,7 +67,7 @@ export function normalizeFont(value, fallback = DEFAULT_FONT) {
   const first = String(value).split(',')[0].trim().replace(/^["']|["']$/g, '').trim();
   if (!first) return fallback;
   const key = first.toLowerCase();
-  if (BUNDLED_ALIAS_TO_CANON[key]) return BUNDLED_ALIAS_TO_CANON[key];
+  if (bundledAliases[key]) return bundledAliases[key];
   return FONT_GENERIC_MAP[key] || first;
 }
 
@@ -50,30 +83,13 @@ export const FONT_LABELS = {
   'Arial': 'Arial',
   'Calibri': 'Calibri',
   'Times New Roman': 'Times New Roman',
-  // 内置书法体：value 用真实族名，显示中文友好名
-  'Zhi Mang Xing': '志莽行书 · 内置',
-  'LXGW WenKai TC': '霞鹜文楷 · 内置',
-  // 内置现代体：未来荧黑（标题/正文兼顾）、得意黑（标题）
-  'Glow Sans SC': '未来荧黑 · 内置',
-  'Smiley Sans': '得意黑 · 内置',
 };
 
-// 内置书法体中文别名 -> 字库真实族名（与后端 _BUNDLED_ALIAS_TO_CANON 一致）
-const BUNDLED_ALIAS_TO_CANON = {
-  '志莽行书': 'Zhi Mang Xing',
-  '霞鹜文楷': 'LXGW WenKai TC',
-  '霞鹜文楷 tc': 'LXGW WenKai TC',
-  '未来荧黑': 'Glow Sans SC',
-  '未来荧黑 glow sans sc': 'Glow Sans SC',
-  '得意黑': 'Smiley Sans',
-  '得意黑 smiley sans': 'Smiley Sans',
-};
-
-/** 字体的显示名：中文友好名优先，未收录的原样显示；系统默认单独标注。 */
+/** 字体的显示名：中文友好名优先，内置字体用后端下发的标签，未收录的原样显示。 */
 export function fontLabel(value) {
   if (!value || value === 'sans-serif') return '系统默认';
   const norm = normalizeFont(value);
-  return FONT_LABELS[norm] || FONT_LABELS[value] || value;
+  return FONT_LABELS[norm] || bundledLabels[norm] || FONT_LABELS[value] || bundledLabels[value] || value;
 }
 
 // 中英文字体名别名：中文 Windows 枚举出中文族名，工程/ASS 常用英文名，指向同一字体。
@@ -87,10 +103,7 @@ const FONT_ALIASES = {
   'dengxian': ['dengxian', '等线'],
   'consolas': ['consolas'],
   'arial': ['arial'],
-  'zhi mang xing': ['zhi mang xing', '志莽行书'],
-  'lxgw wenkai tc': ['lxgw wenkai tc', '霞鹜文楷', '霞鹜文楷 tc'],
-  'glow sans sc': ['glow sans sc', '未来荧黑'],
-  'smiley sans': ['smiley sans', '得意黑'],
+  // 内置字体不在此列：它们走 isBundledFont 判断，不需要系统安装检测。
 };
 
 /** 判断字体是否属于内置字体库（随软件分发，换电脑不丢）。 */
