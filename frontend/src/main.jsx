@@ -5,7 +5,7 @@ import { renderFxText, paintFxSample, paintLayoutSample, paintSceneSample, karao
 import { FX_TEMPLATES, FX_CATEGORIES, FX_TAGS, FX_BY_ID, fxToStyle, fxCatsForMode, fxDefaultCat, fxAllowedForMode } from './fx-presets.js';
 import { LAYOUT_PRESETS, LAYOUT_CATEGORIES, LAYOUT_BY_ID, layoutToStyle } from './layout-presets.js';
 import { allRenderTracks, trackStyle, trackSubs, mainTrackExclusions, SCENE_TEMPLATES, SCENE_CATEGORIES, SCENE_BY_ID, applySceneTemplate, TRACK_ROLES, TRACK_COLORS, makeTrack, ensureDefaultTracks, AUX_TRACK_ID } from './track-model.js';
-import { normalizeFont, fontLabel, fontInstalled, isBundledFont, DEFAULT_FONT } from './font-utils.js';
+import { normalizeFont, fontLabel, fontInstalled, isBundledFont, loadBundledFonts, DEFAULT_FONT } from './font-utils.js';
 import './style.css';
 
 const AppCtx = createContext(null);
@@ -2212,10 +2212,17 @@ function Editor() {
     }
   };
 
+  // 内置字体通过 @font-face 加载进浏览器后，canvas 预览才能识别它们；
+  // 加载完成触发一次重绘，避免首帧还停留在回退字体。
+  const [fontsReady, setFontsReady] = useState(false);
+  useEffect(() => {
+    loadBundledFonts().then(() => setFontsReady(true));
+  }, []);
+
   useEffect(() => {
     const c = canvasRef.current; if (!c || !p) return;
     drawSubtitleCanvas(c, p, time);
-  }, [time, p]);
+  }, [time, p, fontsReady]);
 
   // 从 QC 跳转定位
   useEffect(() => {

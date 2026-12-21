@@ -2464,6 +2464,20 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/fonts/bundled":
             self._json({"ok": True, "fonts": BUNDLED_FAMILIES})
             return
+        if path == "/api/fonts/file":
+            # 内置字体文件：供浏览器 @font-face 加载，让 canvas 预览能识别内置字体。
+            # 只允许 BUNDLED_FONTS 白名单里的文件名，杜绝目录穿越。
+            fname = qs.get("name", [""])[0]
+            if fname not in set(BUNDLED_FONTS.values()):
+                self._err(404, "font not found")
+                return
+            fpath = os.path.join(BUNDLED_FONT_DIR, fname)
+            if not os.path.isfile(fpath):
+                self._err(404, "font not found")
+                return
+            self._send_file(fpath, head_only=False, accept_range=False,
+                            content_type="font/ttf" if fname.lower().endswith(".ttf") else "font/otf")
+            return
         if path == "/api/project":
             pp = project_path(qs.get("id", [""])[0])
             if not pp or not os.path.isfile(pp):
@@ -3207,16 +3221,17 @@ class Handler(BaseHTTPRequestHandler):
             try: self._err(500, str(e))
             except Exception: pass
 
-    def _send_file(self, full, head_only=False, accept_range=False):
+    def _send_file(self, full, head_only=False, accept_range=False, content_type=None):
         """流式发送静态文件；accept_range=True 时支持 HTTP Range（媒体 seek 必需）。"""
         try:
             size = os.path.getsize(full)
             ext = os.path.splitext(full)[1].lower()
-            ctype = mimetypes.guess_type(full)[0] or "application/octet-stream"
-            if ext in (".js", ".mjs"):
-                ctype = "text/javascript; charset=utf-8"
-            elif ext == ".html":
-                ctype = "text/html; charset=utf-8"
+            ctype = content_type or mimetypes.guess_type(full)[0] or "application/octet-stream"
+            if not content_type:
+                if ext in (".js", ".mjs"):
+                    ctype = "text/javascript; charset=utf-8"
+                elif ext == ".html":
+                    ctype = "text/html; charset=utf-8"
 
             start, end = 0, size - 1
             status = 200

@@ -100,3 +100,39 @@ export function fontInstalled(value, systemFonts) {
   const installed = systemFonts.map(f => f.toLowerCase());
   return aliases.some(a => installed.includes(a));
 }
+
+// ---------------- 内置字体浏览器加载 ----------------
+// 内置字体文件在 backend/assets/fonts/，浏览器 canvas 只认系统已注册字体，
+// 不认识项目里的文件。通过 @font-face 从后端 /api/fonts/file 加载，让预览
+// 的 ctx.font 能匹配到内置字体，与导出（libass + fontsdir）保持一致。
+const BUNDLED_FACE_FILES = {
+  '思源黑体': 'SourceHanSansSC-Regular.otf',
+  'Source Han Sans SC': 'SourceHanSansSC-Regular.otf',
+  '思源宋体 CN': 'SourceHanSerifCN-Regular.otf',
+  'Source Han Serif CN': 'SourceHanSerifCN-Regular.otf',
+  'Zhi Mang Xing': 'ZhiMangXing-Regular.ttf',
+  'LXGW WenKai TC': 'LXGWWenKai-TC-Regular.ttf',
+};
+
+let bundledFontsPromise = null;
+
+/**
+ * 注册并加载全部内置字体到浏览器，返回 Promise（全部就绪后 resolve）。
+ * 幂等：多次调用返回同一个 Promise。font-family 用真实族名，与 ASS Fontname 一致。
+ */
+export function loadBundledFonts() {
+  if (bundledFontsPromise) return bundledFontsPromise;
+  if (typeof document === 'undefined' || !document.fonts) return Promise.resolve();
+
+  const faces = [];
+  for (const [family, file] of Object.entries(BUNDLED_FACE_FILES)) {
+    const url = '/api/fonts/file?name=' + encodeURIComponent(file);
+    const style = document.createElement('style');
+    // 不写 format()：OTF(CFF) 与 TTF 混用，让浏览器按文件头自动识别
+    style.textContent = '@font-face{font-family:"' + family + '";src:url("' + url + '");font-display:swap;}';
+    document.head.appendChild(style);
+    faces.push(document.fonts.load('16px "' + family + '"', '测试字体').catch(() => {}));
+  }
+  bundledFontsPromise = Promise.all(faces).then(() => true).catch(() => false);
+  return bundledFontsPromise;
+}
