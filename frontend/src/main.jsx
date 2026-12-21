@@ -860,7 +860,7 @@ function StudioFrame({ project, dirty, mode, onModeChange, go, health, left, rig
               项目名称：{p?.name || '未命名工程'}{onRename && <span className="proj-rename-pen">✎</span>}{dirty && <i className="studio-dirty" title="有未保存修改">●</i>}
             </span>}
           {onUndo && <span className="studio-meta-divider"></span>}
-          {onUndo && <button className="studio-undo-btn" title="撤销 (Ctrl+Z)" disabled={!canUndo} onClick={onUndo}>↶ 撤销</button>}
+          {onUndo && <button className="studio-undo-btn" title="撤销 (Ctrl+Z)" disabled={!canUndo} onClick={onUndo}><span className="undo-ico">↶</span>撤销</button>}
       </div>
       <div className="studio-body">
         <aside className="studio-left">{left}</aside>
