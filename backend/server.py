@@ -2773,6 +2773,37 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/diagnostics":
             self._json(diagnostics())
             return
+        if path == "/api/overview":
+            # 工作台首页聚合数据：一次返回所有真实统计，避免首页发起多次请求
+            try:
+                _ov_projects = list_projects()
+                _ov_lines = sum(int(p.get("subtitleCount") or 0) for p in _ov_projects)
+                _ov_dur = sum(float(p.get("duration") or 0) for p in _ov_projects)
+            except Exception:
+                _ov_projects, _ov_lines, _ov_dur = [], 0, 0.0
+            try:
+                _ov_diag = diagnostics()
+                _ov_checks = _ov_diag.get("checks") or {}
+                _ov_tasks = _ov_diag.get("tasks") or {}
+            except Exception:
+                _ov_checks, _ov_tasks = {}, {}
+            self._json({
+                "ok": True,
+                "build": BUILD,
+                "gpu": detect_device()[0],
+                "checks": _ov_checks,
+                "stats": {
+                    "projects": len(_ov_projects),
+                    "lines": _ov_lines,
+                    "formats": len(format_engine.EXPORTERS),
+                    "backups": len(backup_list()),
+                    "tasks": _ov_tasks.get("total", 0),
+                    "tasksDone": _ov_tasks.get("done", 0),
+                    "tasksQueued": _ov_tasks.get("queued", 0) + _ov_tasks.get("running", 0),
+                    "duration": round(_ov_dur, 1),
+                },
+            })
+            return
         if path == "/api/formats":
             self._json({"ok": True, "formats": [
                 {"key": k, "name": v["name"], "ext": v["ext"], "mime": v["mime"]}

@@ -1,28 +1,71 @@
+/* ============================================================
+   设计令牌 · 工业专业工具（NLE 影视剪辑台）配色
+   深色基调 + 琥珀主强调 + 青色辅强调；语义令牌名保持全站兼容
+   ============================================================ */
 :root{
-  --bg:#0d0f14; --bg2:#12151c; --panel:#171b24; --panel2:#1c212c;
-  --line:#262c38; --txt:#e8ecf4; --muted:#8b95a7; --accent:#f0b429;
-  --accent2:#ffd166; --ok:#4ade80; --err:#f87171; --blue:#35c8ff;
+  /* 表面层级：从最深画布到浮起面板，逐级提亮，靠明度而非色相区分 */
+  --bg:#0a0c10;        /* 应用底色（最深） */
+  --bg2:#0f1319;       /* 次级底 / 输入底 */
+  --panel:#151a22;     /* 面板 */
+  --panel2:#1c222c;    /* 面板悬浮态 */
+  --line:#28303c;      /* 发丝分隔线 */
+  --line-soft:rgba(255,255,255,.055);
+  --txt:#eef2f8;       /* 主文字 */
+  --muted:#8e9aad;     /* 次文字 */
+  --faint:#5d687a;     /* 弱化文字 / 时间码底 */
+  --accent:#ffb020;    /* 主强调：琥珀（影视调色台信号色） */
+  --accent2:#ffd166;
+  --blue:#4cc9f0;      /* 辅强调：青（信息 / 词级高亮） */
+  --violet:#a78bfa;    /* 第三区分色：紫（审阅 / 特殊轨） */
+  --ok:#4ade80; --err:#ff6b6b; --warn:#ffb020;
   --railw:232px;
+
+  /* 字体：展示字用工业无衬线，正文中文，数据用等宽表格数字 */
   --font-display:"Bahnschrift","DIN Alternate","Microsoft YaHei UI",sans-serif;
   --font-body:"Microsoft YaHei UI","Microsoft YaHei",sans-serif;
   --font-mono:"Cascadia Mono","Consolas",monospace;
-  --studio-bg:#0b0d11;
-  --studio-panel:#12151b;
-  --studio-panel2:#171b23;
-  --studio-line:#252b36;
-  --studio-text:#e7ebf2;
-  --studio-muted:#8a94a5;
-  --studio-accent:#f0b429;
-  --studio-blue:#35c8ff;
+
+  /* 字阶（模块化 1.25） */
+  --fs-xs:11px; --fs-sm:12px; --fs-md:14px; --fs-lg:18px; --fs-xl:24px; --fs-2xl:44px;
+  /* 间距梯度 */
+  --sp-1:4px; --sp-2:8px; --sp-3:12px; --sp-4:16px; --sp-5:24px; --sp-6:32px; --sp-7:48px;
+  /* 圆角 */
+  --r-sm:6px; --r-md:10px; --r-lg:16px;
+  /* 阴影：三级，带环境色 */
+  --sh-1:0 2px 8px rgba(0,0,0,.28);
+  --sh-2:0 8px 28px rgba(0,0,0,.38);
+  --sh-3:0 24px 64px rgba(0,0,0,.5);
+  /* 动效 */
+  --ease-out:cubic-bezier(.16,1,.3,1);
+  --dur-fast:160ms; --dur-base:320ms; --dur-slow:640ms;
+
+  /* 编辑器工作区令牌（与上面同源，避免两套色漂移） */
+  --studio-bg:#080a0e;
+  --studio-panel:#131820;
+  --studio-panel2:#1a212b;
+  --studio-line:#28303c;
+  --studio-text:#eef2f8;
+  --studio-muted:#8e9aad;
+  --studio-accent:#ffb020;
+  --studio-blue:#4cc9f0;
   --studio-ok:#4ade80;
-  --studio-err:#f87171;
+  --studio-err:#ff6b6b;
 }
 *{box-sizing:border-box;margin:0;padding:0}
 html,body,#root{height:100%}
 body{
   background:var(--bg);color:var(--txt);
-  font-family:"Segoe UI","Microsoft YaHei",system-ui,sans-serif;
-  font-size:14px;overflow:hidden;
+  font-family:var(--font-body);
+  font-size:var(--fs-md);line-height:1.6;overflow:hidden;
+  -webkit-font-smoothing:antialiased;
+}
+/* 数据密集处统一等宽表格数字 */
+.sub-time,.qc-tc,.version-tag,.studio-sub-tc,.studio-status,.live-stats b,.transport .time{font-variant-numeric:tabular-nums}
+/* 全局焦点可见：键盘可达 */
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+/* 降级动效 */
+@media (prefers-reduced-motion: reduce){
+  *,*::before,*::after{animation-duration:.001ms!important;transition-duration:.001ms!important}
 }
 button,input,select{font:inherit;color:inherit}
 button{cursor:pointer;background:none;border:none}
@@ -1659,3 +1702,101 @@ body.abusub-resizing-h,body.abusub-resizing-h *{cursor:row-resize!important;user
 .backup-row a{color:var(--accent);font-size:12px}
 .ok-text{color:#35d99a}
 .err-text{color:#ef6b6b}
+
+/* ============================================================
+   工作台首页重设计 · 工业专业工具风
+   ============================================================ */
+.dash{max-width:1240px}
+.dash-hero{
+  background:
+    radial-gradient(60rem 26rem at 88% -20%,rgba(255,176,32,.14),transparent 60%),
+    radial-gradient(48rem 24rem at 8% 120%,rgba(76,201,240,.10),transparent 60%),
+    linear-gradient(180deg,#141923,#0d1117);
+  border:1px solid var(--line);border-radius:var(--r-lg);
+  padding:40px 44px 30px;position:relative;overflow:hidden;box-shadow:var(--sh-2);
+}
+.dash-hero .hero-badge{font-family:var(--font-mono);letter-spacing:.16em}
+.dash-hero h1{font-size:var(--fs-2xl);letter-spacing:-.03em}
+.dash-statusbar{display:flex;gap:10px;margin-top:22px;flex-wrap:wrap}
+.status-chip{
+  display:inline-flex;align-items:center;gap:8px;font-size:12px;
+  padding:7px 13px;border-radius:20px;
+  background:rgba(255,255,255,.035);border:1px solid var(--line);color:var(--muted);
+}
+.status-chip.ok{color:var(--ok);border-color:rgba(74,222,128,.32);background:rgba(74,222,128,.07)}
+.status-chip.warn{color:var(--warn);border-color:rgba(255,176,32,.32);background:rgba(255,176,32,.07)}
+.chip-dot{width:7px;height:7px;border-radius:50%;background:var(--ok);box-shadow:0 0 8px rgba(74,222,128,.7)}
+.status-chip.ok .chip-dot{background:var(--ok)}
+.status-chip.warn .chip-dot{background:var(--warn);box-shadow:0 0 8px rgba(255,176,32,.7)}
+.chip-dot.muted{background:var(--faint);box-shadow:none}
+
+/* 数据概览条 */
+.dash-metrics{
+  display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:1px;
+  margin-top:20px;background:var(--line);border:1px solid var(--line);
+  border-radius:var(--r-md);overflow:hidden;
+}
+.metric{
+  background:var(--panel);padding:18px 20px;display:flex;flex-direction:column;gap:4px;
+  transition:background var(--dur-fast) var(--ease-out);
+}
+.metric:hover{background:var(--panel2)}
+.metric-val{font:700 27px/1 var(--font-display);color:var(--txt);font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.metric-val small{font-size:14px;color:var(--faint);font-weight:500}
+.metric-label{font-size:11px;color:var(--muted);letter-spacing:.06em}
+
+/* 区块 */
+.dash-section{margin-top:30px}
+.dash-section .sec-title{font-size:13px;letter-spacing:.02em;color:var(--muted)}
+.dash-section .sec-title::before{content:"";width:3px;height:14px;border-radius:2px;background:var(--accent);margin-right:2px}
+
+/* 能力矩阵 */
+.cap-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.cap-card{
+  --tone:var(--accent);
+  position:relative;display:flex;align-items:center;gap:13px;text-align:left;
+  padding:16px 15px;background:var(--panel);border:1px solid var(--line);
+  border-radius:var(--r-md);transition:transform var(--dur-fast) var(--ease-out),border-color var(--dur-fast),background var(--dur-fast);
+  overflow:hidden;min-height:74px;
+}
+.cap-card::before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--tone);opacity:.85}
+.cap-card:hover{transform:translateY(-3px);border-color:var(--tone);background:var(--panel2)}
+.cap-card:hover .cap-ico{background:var(--tone);color:#0a0c10;transform:scale(1.06)}
+.tone-amber{--tone:#ffb020}
+.tone-blue{--tone:#4cc9f0}
+.tone-cyan{--tone:#2dd4bf}
+.tone-green{--tone:#4ade80}
+.tone-violet{--tone:#a78bfa}
+.cap-ico{
+  width:40px;height:40px;flex:0 0 40px;border-radius:9px;display:grid;place-items:center;
+  font-size:19px;color:var(--tone);background:color-mix(in srgb,var(--tone) 12%,transparent);
+  border:1px solid color-mix(in srgb,var(--tone) 28%,transparent);
+  transition:transform var(--dur-fast) var(--ease-out),background var(--dur-fast);
+}
+.cap-body{display:flex;flex-direction:column;gap:3px;min-width:0;flex:1}
+.cap-body b{font-size:14px;font-weight:700;color:var(--txt)}
+.cap-body small{font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cap-tag{
+  font:10px var(--font-mono);color:var(--tone);border:1px solid color-mix(in srgb,var(--tone) 32%,transparent);
+  border-radius:5px;padding:2px 6px;align-self:flex-start;white-space:nowrap;
+}
+
+/* 编排入场序列 */
+.dash .dash-hero,.dash .dash-metrics,.dash .dash-section{animation:rise .5s var(--ease-out) both}
+.dash .dash-metrics{animation-delay:80ms}
+.dash .dash-section:nth-of-type(1){animation-delay:160ms}
+.dash .dash-section:nth-of-type(2){animation-delay:220ms}
+.dash .dash .recent{animation-delay:280ms}
+@keyframes rise{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
+
+/* 响应式 */
+@media (max-width:1040px){
+  .cap-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .dash-metrics{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@media (max-width:680px){
+  .cap-grid{grid-template-columns:1fr}
+  .dash-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .dash-hero{padding:28px 22px}
+  .dash-hero h1{font-size:32px}
+}
