@@ -1,0 +1,75 @@
+@echo off
+chcp 936 >nul
+setlocal EnableDelayedExpansion
+cd /d "%~dp0"
+title AbuSubtitle Station - 影视级字幕工作站
+echo ============================================================
+echo   AbuSubtitle Station  v2.0  -  影视级字幕工作站
+echo   React 前端 + Python 后端 + GPU 推理
+echo ============================================================
+echo.
+
+set "PY=%~dp0backend\.venv\Scripts\python.exe"
+set "SRV=%~dp0backend\server.py"
+set "PORT=18764"
+set "URL=http://localhost:%PORT%/#/AbuSubtitle"
+
+rem ---- 先探测服务是否已经在正常提供健康检查 ----
+powershell -nop -c "try{$r=Invoke-WebRequest -Uri 'http://127.0.0.1:%PORT%/api/health' -UseBasicParsing -TimeoutSec 2;if($r.StatusCode -eq 200){exit 0}}catch{};exit 1" >nul 2>&1
+if not errorlevel 1 (
+  echo [检测] 工作站服务已在运行，直接打开浏览器。
+  goto :OPEN
+)
+
+if not exist "%PY%" (
+  echo [提示] 后端运行环境尚未就绪，正在初始化...
+  call "%~dp0setup-backend.bat"
+  if errorlevel 1 goto :fallback
+)
+
+rem 端口被占用但服务不健康：清理占用进程后重启（排除 PID 0/4 系统进程）
+for /f "tokens=5" %%P in ('netstat -ano ^| findstr /r /c:":%PORT% .*LISTENING"') do (
+  if not "%%P"=="0" if not "%%P"=="4" taskkill /F /PID %%P >nul 2>&1
+)
+
+rem 服务端不再自行开浏览器，统一由本脚本在确认就绪后打开一次
+set "ABSUB_NO_BROWSER=1"
+
+echo [启动] 正在启动本地工作站服务（端口 %PORT%）...
+start "AbuSubtitle-服务" /min "%PY%" "%SRV%"
+
+echo [等待] 正在等待服务就绪（最多 30 秒）...
+set /a TRIES=0
+:WAIT
+set /a TRIES+=1
+powershell -nop -c "try{$r=Invoke-WebRequest -Uri 'http://127.0.0.1:%PORT%/api/health' -UseBasicParsing -TimeoutSec 2;if($r.StatusCode -eq 200){exit 0}}catch{};exit 1" >nul 2>&1
+if not errorlevel 1 goto :READY
+if !TRIES! GEQ 30 goto :FAILED
+timeout /t 1 /nobreak >nul
+goto :WAIT
+
+:READY
+echo [就绪] 服务已成功启动。
+
+:OPEN
+echo [打开] 正在打开工作站: %URL%
+start "" "%URL%"
+echo.
+echo 服务已在后台运行（最小化的"AbuSubtitle-服务"窗口）。
+echo 关闭那个窗口即可停止服务。本窗口可以关闭。
+timeout /t 4 /nobreak >nul
+exit /b 0
+
+:FAILED
+echo [失败] 服务在 30 秒内未能就绪，未打开浏览器。
+echo        请查看最小化的"AbuSubtitle-服务"窗口中的错误信息。
+pause
+exit /b 1
+
+:fallback
+echo.
+echo [降级] 后端环境不可用，改用轻量静态版（无 GPU 推理）。
+echo   静态版仍可用字幕编辑与导出，但工程存于浏览器本地。
+start "" "%~dp0home.html"
+pause
+exit /b 0

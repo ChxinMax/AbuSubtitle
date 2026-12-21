@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AbuSubtitle · 实时直播字幕输出</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: transparent; }
+  body.opaque { background: #000; }
+  #stage { position: fixed; inset: 0; }
+  canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  #hud {
+    position: fixed; left: 10px; top: 10px; z-index: 5; display: none; gap: 8px; align-items: center;
+    font: 11px/1.4 "Segoe UI", "Microsoft YaHei", sans-serif; color: #aab4c2;
+    background: rgba(10,13,18,.82); border: 1px solid #2b3441; border-radius: 3px; padding: 5px 9px;
+  }
+  body.show-hud #hud { display: flex; }
+  #hud b { color: #58a0ff; font-weight: 600; }
+</style>
+</head>
+<body>
+<div id="stage"><canvas id="c" width="1280" height="720"></canvas></div>
+<div id="hud"><b>ABUSUBTITLE LIVE</b><span id="status">连接中…</span></div>
+<script src="/js/live-overlay.js"></script>
+</body>
+</html>

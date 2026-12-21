@@ -1,0 +1,438 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AbuSubtitle Studio — 影视级字幕工作站</title>
+<meta name="description" content="可移植的离线字幕工作站：卡拉OK逐字扫色、媒体制作校对、实时直播外挂字幕。">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div id="app" class="app">
+
+  <!-- ══════════ 标题栏 / 模式导航 ══════════ -->
+  <header class="titlebar">
+    <a class="brand" href="home.html" title="返回首页" aria-label="返回首页">
+      <span class="brand-mark">A</span>
+      <span class="brand-text">AbuSubtitle<strong>STUDIO</strong></span>
+      <span class="brand-tag">PRO</span>
+    </a>
+
+    <nav class="mode-nav" aria-label="工作模式">
+      <button class="mode-btn is-active" data-mode="karaoke" title="歌曲 / MV / KTV：词级时序与扫色动画">
+        <span class="mode-ico">♪</span>卡拉OK
+      </button>
+      <button class="mode-btn" data-mode="media" title="短片 / 影视 / 课程：校对、读速与排版">
+        <span class="mode-ico">▤</span>媒体制作
+      </button>
+      <button class="mode-btn" data-mode="live" title="现场直播 / 实时翻译：低延迟外挂字幕">
+        <span class="mode-ico">◉</span>实时直播
+      </button>
+    </nav>
+
+    <div class="menubar" aria-label="菜单">
+      <div class="menu" data-menu="file">
+        <button class="menu-trigger">文件</button>
+        <div class="dropdown">
+          <button data-act="new">新建字幕项目… <kbd>Ctrl+N</kbd></button>
+          <button data-act="open">打开工程… <kbd>Ctrl+O</kbd></button>
+          <div class="sep"></div>
+          <button data-act="import">导入字幕 / 歌词…</button>
+          <button data-act="exportCenter">导出中心… <kbd>Ctrl+E</kbd></button>
+          <button data-act="exportAss">快速导出 ASS</button>
+          <button data-act="exportSrt">快速导出 SRT</button>
+          <div class="sep"></div>
+          <button data-act="saveLocal">保存到本机 <kbd>Ctrl+S</kbd></button>
+          <button data-act="exportProject">导出工程文件（.json 备份）</button>
+          <button data-act="reset">清空当前工程</button>
+        </div>
+      </div>
+      <div class="menu" data-menu="edit">
+        <button class="menu-trigger">编辑</button>
+        <div class="dropdown">
+          <button data-act="undo">撤销 <kbd>Ctrl+Z</kbd></button>
+          <button data-act="redo">重做 <kbd>Ctrl+Y</kbd></button>
+          <div class="sep"></div>
+          <button data-act="addSub">添加字幕 <kbd>Insert</kbd></button>
+          <button data-act="duplicate">复制当前字幕 <kbd>Ctrl+D</kbd></button>
+          <button data-act="delete">删除当前字幕 <kbd>Del</kbd></button>
+          <div class="sep"></div>
+          <button data-act="selectAll">全选字幕</button>
+        </div>
+      </div>
+      <div class="menu" data-menu="view">
+        <button class="menu-trigger">视图</button>
+        <div class="dropdown">
+          <button data-act="toggleLeft">切换左侧面板</button>
+          <button data-act="toggleRight">切换右侧面板</button>
+          <button data-act="toggleTimeline">切换时间轴</button>
+          <div class="sep"></div>
+          <button data-act="zoomFit">时间轴适配全部</button>
+          <button data-act="zoomIn">放大时间轴</button>
+          <button data-act="zoomOut">缩小时间轴</button>
+        </div>
+      </div>
+      <div class="menu" data-menu="help">
+        <button class="menu-trigger">帮助</button>
+        <div class="dropdown">
+          <button data-act="shortcuts">快捷键一览</button>
+          <button data-act="guide">使用指南</button>
+          <button data-act="about">关于本工作站</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="titlebar-right">
+      <label class="inline-field" title="预览画布分辨率">
+        <span>画布</span>
+        <select id="resolution" aria-label="画布分辨率">
+          <option value="1920x1080">1920 × 1080</option>
+          <option value="1280x720" selected>1280 × 720</option>
+          <option value="720x576">720 × 576</option>
+          <option value="1080x1920">1080 × 1920 竖屏</option>
+        </select>
+      </label>
+      <button id="btnNewProject" class="btn btn-ghost" title="四步新建字幕项目">新建项目</button>
+      <button id="btnASR" class="btn btn-ghost" title="对已载入的媒体进行本地语音识别（词级时间戳）">AI 识别</button>
+      <button id="btnOutput" class="btn btn-ghost" title="打开独立字幕输出窗口（可作 OBS 浏览器源）">输出窗口</button>
+      <button id="btnExport" class="btn btn-primary" title="打开导出中心">导出中心</button>
+    </div>
+  </header>
+
+  <!-- ══════════ 信息条 ══════════ -->
+  <div class="infobar">
+    <span class="status-dot" id="statusDot"></span>
+    <span class="info-title" id="projectName">未命名工程</span>
+    <span class="info-sep">·</span>
+    <span class="info-media" id="mediaInfo">未载入媒体 — 可稍后载入音频 / 视频</span>
+    <span class="grow"></span>
+    <span class="info-chip" id="modeHint">词级时序 · 扫色动画 · 歌词动画素材输出</span>
+    <span class="info-chip subtle" id="saveState">本地自动保存已启用</span>
+  </div>
+
+  <!-- ══════════ 主工作区 ══════════ -->
+  <div class="workspace" id="workspace">
+
+    <!-- ───── 左侧：媒体 / 歌词 ───── -->
+    <aside class="panel left-panel" id="leftPanel">
+      <div class="panel-tabs" role="tablist">
+        <button class="pane-tab" data-left="media" role="tab">媒体</button>
+        <button class="pane-tab is-active" data-left="lyrics" role="tab">歌词编辑</button>
+        <span class="tab-fill"></span>
+        <button class="icon-btn" id="btnCollapseLeft" title="收起面板">‹</button>
+      </div>
+
+      <!-- 媒体面板 -->
+      <div class="pane" id="paneMedia" hidden>
+        <div class="pane-head">
+          <span>媒体载入</span>
+        </div>
+        <div class="pane-scroll">
+          <div class="dropzone" id="mediaDrop">
+            <div class="drop-icon">⇪</div>
+            <strong>拖入音频 / 视频，或整个媒体文件夹</strong>
+            <p>授权一次媒体目录后，打开工程会自动识别同名媒体<br>支持 MP3 / WAV / M4A / MP4 / WebM / MOV</p>
+            <div class="drop-actions">
+              <button class="btn btn-primary" id="btnAutoMedia">自动识别媒体</button>
+              <button class="btn btn-ghost" id="btnPickMedia">手动选择文件</button>
+            </div>
+          </div>
+          <div class="media-recall" id="mediaRecall" hidden>
+            <div class="recall-head">目录已记住</div>
+            <div class="recall-path" id="recallPath">—</div>
+            <div class="recall-actions">
+              <button class="mini-btn" id="btnReconnect">重新连接</button>
+              <button class="mini-btn" id="btnForgetDir">取消记住</button>
+            </div>
+          </div>
+          <div class="media-card" id="mediaCard" hidden>
+            <div class="media-name" id="mediaName">—</div>
+            <div class="media-meta" id="mediaMeta">—</div>
+            <div class="media-actions">
+              <button class="btn btn-ghost" id="btnRevealMedia">定位文件</button>
+              <button class="btn btn-ghost danger" id="btnRemoveMedia">移除</button>
+            </div>
+          </div>
+          <div class="tip-box">
+            <b>媒体说明</b>
+            <p>媒体文件不会被写入工程文件，拷贝工作站时请单独保留媒体目录。打开工程后重新载入同名媒体即可继续对齐时间轴。</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- 歌词面板 -->
+      <div class="pane" id="paneLyrics">
+        <div class="pane-head">
+          <span>歌词编辑 <em id="subCount">0 行</em></span>
+          <span class="head-actions">
+            <button class="mini-btn" id="btnHandwrite" title="快速手打一行字幕">手打</button>
+            <button class="mini-btn" id="btnImport" title="导入 ASS / SRT">导入</button>
+          </span>
+        </div>
+        <div class="pane-scroll" id="subtitleList" tabindex="0" aria-label="字幕列表">
+          <div class="empty-state" id="subEmpty">
+            <div class="empty-glyph">⌁</div>
+            <strong>暂无字幕</strong>
+            <p>导入 ASS / SRT，或点击「手打」开始</p>
+            <button class="btn btn-primary" id="btnEmptyAdd">+ 添加第一行</button>
+          </div>
+        </div>
+        <div class="pane-foot">
+          <button class="btn btn-ghost wide" id="btnAddSub">+ 添加字幕</button>
+        </div>
+      </div>
+
+      <!-- 逐字打点（卡拉OK） -->
+      <div class="syllable-dock" id="syllableDock" hidden>
+        <div class="dock-head">
+          <span>逐字打点 <em id="tapLine">未选择字幕</em></span>
+          <span class="grow"></span>
+          <button class="icon-btn" id="btnCloseTap" title="关闭">×</button>
+        </div>
+        <div class="tap-help">播放时按 <kbd>Enter</kbd> 或点「打点」，依次记录每个字的起始时刻。</div>
+        <div class="tap-chips" id="tapChips"></div>
+        <div class="tap-controls">
+          <button class="btn btn-primary" id="btnTap">● 打点</button>
+          <button class="btn btn-ghost" id="btnTapUndo">撤销上一点</button>
+          <button class="btn btn-ghost" id="btnTapAuto">平均分配</button>
+        </div>
+      </div>
+    </aside>
+    <div class="collapse-handle left-collapsed" id="leftReopen" hidden title="展开左侧面板">›</div>
+
+    <!-- ───── 中央：预览 ───── -->
+    <main class="center" id="center">
+      <div class="preview-head">
+        <span class="preview-badge">LIVE PREVIEW</span>
+        <span id="previewMode">实时预览 · 画布渲染</span>
+        <span class="grow"></span>
+        <span class="preview-tc" id="previewTime">00:00.00</span>
+      </div>
+      <div class="preview-stage" id="previewStage">
+        <div class="stage-grid"></div>
+        <div class="safe-frame" id="safeFrame"><i></i><i></i><i></i><i></i></div>
+        <video id="mediaVideo" playsinline preload="metadata"></video>
+        <canvas id="previewCanvas" width="1280" height="720" aria-label="字幕预览画布"></canvas>
+        <div class="preview-placeholder" id="previewPlaceholder">
+          <div class="ph-ring"></div>
+          <strong>画布已就绪</strong>
+          <span>添加字幕后此处显示实时预览</span>
+        </div>
+        <div class="stage-badge" id="stageBadge">1280 × 720</div>
+      </div>
+      <div class="transport">
+        <button class="tbtn" id="btnGoStart" title="回到开头">⏮</button>
+        <button class="tbtn" id="btnPrev" title="上一字幕 (←)">◀|</button>
+        <button class="tbtn play" id="btnPlay" title="播放 / 暂停 (空格)">▶</button>
+        <button class="tbtn" id="btnNext" title="下一字幕 (→)">|▶</button>
+        <button class="tbtn" id="btnStop" title="停止并归零">■</button>
+        <span class="tc-main" id="timeDisplay">00:00:00.000</span>
+        <span class="tc-total" id="timeTotal">/ 00:00:00.000</span>
+        <span class="grow"></span>
+        <label class="inline-field"><span>速率</span>
+          <select id="playRate" aria-label="播放速率">
+            <option value="0.25">0.25×</option><option value="0.5">0.5×</option>
+            <option value="1" selected>1.0×</option><option value="1.5">1.5×</option>
+            <option value="2">2.0×</option>
+          </select>
+        </label>
+        <label class="inline-field"><span>时基</span>
+          <select id="timebase" aria-label="时间基准">
+            <option value="ms" selected>毫秒</option><option value="frame">帧</option>
+          </select>
+        </label>
+        <button class="tbtn toggle is-on" id="btnSnap" title="时间轴吸附">⌗</button>
+      </div>
+    </main>
+
+    <!-- ───── 右侧：样式 ───── -->
+    <aside class="panel right-panel" id="rightPanel">
+      <div class="panel-tabs" role="tablist">
+        <button class="pane-tab is-active" data-right="style" role="tab">样式</button>
+        <button class="pane-tab" data-right="advanced" role="tab">高级</button>
+        <button class="pane-tab" data-right="presets" role="tab">预设</button>
+        <span class="tab-fill"></span>
+        <button class="icon-btn" id="btnCollapseRight" title="收起面板">›</button>
+      </div>
+
+      <div class="pane" id="paneStyle">
+        <div class="pane-head"><span>文本 · 样式</span><em class="hint" id="styleScope">全局样式</em></div>
+        <div class="pane-scroll">
+          <div class="field">
+            <label>字幕类型</label>
+            <select id="styleKind">
+              <option value="normal">普通字幕</option>
+              <option value="karaoke" selected>卡拉OK扫色</option>
+              <option value="translation">翻译字幕</option>
+            </select>
+          </div>
+
+          <div class="sub-tabs" id="styleSubTabs">
+            <button class="sub-tab is-active" data-sub="basic">基础</button>
+            <button class="sub-tab" data-sub="effect">花字</button>
+            <button class="sub-tab" data-sub="position">位置</button>
+          </div>
+
+          <div class="sub-pane" data-subpane="basic">
+            <div class="field">
+              <label>文本</label>
+              <textarea id="lineText" rows="2" placeholder="先在时间轴或列表选中一条字幕" spellcheck="false"></textarea>
+            </div>
+            <div class="field row-2">
+              <div><label>字体</label><select id="fontFamily">
+                <option value='"Microsoft YaHei","PingFang SC",sans-serif' selected>微软雅黑 / 苹方</option>
+                <option value='"SimHei",sans-serif'>黑体</option>
+                <option value='"SimSun",serif'>宋体</option>
+                <option value='"KaiTi",serif'>楷体</option>
+                <option value='Arial,sans-serif'>Arial</option>
+                <option value='Georgia,serif'>Georgia</option>
+                <option value='"Noto Sans CJK SC",sans-serif'>Noto Sans CJK</option>
+              </select></div>
+              <div><label>字号 <output id="fontSizeOut">64</output></label><input type="range" id="fontSize" min="16" max="160" step="1" value="64"></div>
+            </div>
+            <div class="field row-2">
+              <div><label>字重</label><select id="fontWeight">
+                <option value="300">细 Light</option><option value="400" selected>常规</option>
+                <option value="600">中黑</option><option value="700">粗体</option><option value="900">特粗</option>
+              </select></div>
+              <div><label>斜体</label><button class="switch" id="fontItalic" data-on="false" aria-label="斜体">Off</button></div>
+            </div>
+            <div class="field row-2">
+              <div><label>主色（未唱）</label><input type="color" id="primaryColor" value="#ffffff"></div>
+              <div><label>唱过色</label><input type="color" id="secondaryColor" value="#35c8ff"></div>
+            </div>
+            <div class="field row-2">
+              <div><label>描边色</label><input type="color" id="outlineColor" value="#000000"></div>
+              <div><label>描边宽 <output id="outlineWidthOut">3</output></label><input type="range" id="outlineWidth" min="0" max="16" step="0.5" value="3"></div>
+            </div>
+          </div>
+
+          <div class="sub-pane" data-subpane="effect" hidden>
+            <div class="field"><label>扫色方式</label><select id="karaokeMode">
+              <option value="sweep" selected>平滑扫色</option>
+              <option value="instant">整字变色</option>
+              <option value="glow">发光扫色</option>
+            </select></div>
+            <div class="field"><label class="check"><input type="checkbox" id="shadowOn" checked> 启用阴影</label></div>
+            <div class="field row-2">
+              <div><label>阴影模糊 <output id="shadowBlurOut">8</output></label><input type="range" id="shadowBlur" min="0" max="30" step="1" value="8"></div>
+              <div><label>阴影颜色</label><input type="color" id="shadowColor" value="#000000"></div>
+            </div>
+            <div class="field row-2">
+              <div><label>字间距 <output id="spacingOut">0</output></label><input type="range" id="spacing" min="-5" max="30" step="1" value="0"></div>
+              <div><label>行间距 <output id="lineSpacingOut">6</output></label><input type="range" id="lineSpacing" min="0" max="40" step="1" value="6"></div>
+            </div>
+            <div class="field"><label>底色透明度 <output id="backAlphaOut">0</output>%</label><input type="range" id="backAlpha" min="0" max="100" step="1" value="0"></div>
+            <div class="field"><label>底色</label><input type="color" id="backColor" value="#000000"></div>
+          </div>
+
+          <div class="sub-pane" data-subpane="position" hidden>
+            <div class="field"><label>对齐方式</label>
+              <div class="align-grid" id="alignGrid">
+                <button data-align="7">↖</button><button data-align="8">↑</button><button data-align="9">↗</button>
+                <button data-align="4">←</button><button data-align="5">·</button><button data-align="6">→</button>
+                <button data-align="1">↙</button><button data-align="2" class="is-active">↓</button><button data-align="3">↘</button>
+              </div>
+            </div>
+            <div class="field"><label>垂直边距 <output id="marginVOut">60</output> px</label><input type="range" id="marginV" min="0" max="400" step="1" value="60"></div>
+            <div class="field"><label>水平安全区 <output id="safeAreaOut">90</output> %</label><input type="range" id="safeArea" min="50" max="100" step="1" value="90"></div>
+            <div class="field"><label>最多显示行数</label><select id="maxLines"><option value="1">1 行</option><option value="2" selected>2 行</option><option value="3">3 行</option></select></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="pane" id="paneAdvanced" hidden>
+        <div class="pane-head"><span>工程设置</span></div>
+        <div class="pane-scroll">
+          <div class="field"><label>工程名称</label><input type="text" id="projectNameInput" value="未命名工程"></div>
+          <div class="field"><label>帧率</label><select id="fps"><option>24</option><option>25</option><option selected>30</option><option>50</option><option>60</option></select></div>
+          <div class="field"><label>时长（秒）</label><input type="number" id="durationInput" min="0" step="1" value="0"></div>
+          <div class="field"><label class="check"><input type="checkbox" id="autoScroll" checked> 播放时时间轴自动滚动</label></div>
+          <div class="field"><label class="check"><input type="checkbox" id="safeFrameOn" checked> 显示安全框</label></div>
+          <div class="field"><label class="check"><input type="checkbox" id="showSpeakers" checked> 显示说话人</label></div>
+          <div class="field"><label class="check"><input type="checkbox" id="gapHold" checked> 句间保持上一句（歌词停留至下一句）</label></div>
+          <div class="divider"></div>
+          <div class="tip-box"><b>读速检查</b><p id="speedReport">添加字幕后自动统计每分钟字数，超过 320 字/分钟会标记提醒。</p></div>
+        </div>
+      </div>
+
+      <div class="pane" id="panePresets" hidden>
+        <div class="pane-head"><span>预设样式</span><em class="hint">点击应用</em></div>
+        <div class="pane-scroll" id="presetList"></div>
+      </div>
+    </aside>
+    <div class="collapse-handle right-collapsed" id="rightReopen" hidden title="展开右侧面板">‹</div>
+  </div>
+
+  <!-- ══════════ 时间轴 ══════════ -->
+  <section class="timeline" id="timeline">
+    <div class="timeline-toolbar">
+      <button class="tbtn" id="btnZoomOut" title="缩小">−</button>
+      <input type="range" id="zoomRange" min="2" max="120" step="1" value="12" aria-label="时间轴缩放">
+      <button class="tbtn" id="btnZoomIn" title="放大">+</button>
+      <span class="zoom-label" id="zoomLabel">12 px/s</span>
+      <div class="vline"></div>
+      <button class="mini-btn" id="btnSplit" title="在当前时间分割字幕">分割</button>
+      <button class="mini-btn" id="btnDeleteSub" title="删除选中字幕">删除</button>
+      <button class="mini-btn" id="btnFitDuration" title="按字幕范围设定工程时长">适配时长</button>
+      <span class="grow"></span>
+      <span class="tl-hint">点击标尺定位 · 拖动片段移动 · 拖动片段边缘改时长 · 滚轮缩放</span>
+      <button class="mini-btn" id="btnCollapseTimeline" title="收起时间轴">⌄</button>
+    </div>
+    <div class="timeline-body" id="timelineBody">
+      <div class="track-headers">
+        <div class="track-head">
+          <span class="track-color sub"></span>
+          <span class="track-name">字幕 1</span>
+          <span class="grow"></span>
+          <button class="mini-icon" data-track-toggle="sub" title="显示/隐藏">◉</button>
+          <button class="mini-icon" data-track-toggle="subLock" title="锁定">◇</button>
+        </div>
+        <div class="track-head">
+          <span class="track-color audio"></span>
+          <span class="track-name">音频 1</span>
+          <span class="grow"></span>
+          <button class="mini-icon" data-track-toggle="audio" title="显示/隐藏">◉</button>
+          <button class="mini-icon" data-track-toggle="audioMute" title="静音">♪</button>
+        </div>
+      </div>
+      <div class="tracks-viewport" id="tracksViewport">
+        <div class="tracks-inner" id="tracksInner">
+          <div class="ruler" id="ruler"></div>
+          <div class="track sub-track" id="subTrack"></div>
+          <div class="track audio-track" id="audioTrack"><canvas id="waveCanvas"></canvas></div>
+          <div class="playhead" id="playhead"><span class="playhead-grip"></span></div>
+        </div>
+      </div>
+    </div>
+  </section>
+  <div class="timeline-reopen" id="timelineReopen" hidden>时间轴 ⌃</div>
+
+  <footer class="statusbar">
+    <span id="statusText">就绪</span><span class="grow"></span>
+    <span id="statSubs">0 条字幕</span><span class="stat-sep">|</span>
+    <span id="statDuration">00:00:00.000</span><span class="stat-sep">|</span>
+    <span id="statMode">卡拉OK模式</span><span class="stat-sep">|</span>
+    <span>纯本地运行 · 无网络依赖</span>
+  </footer>
+</div>
+
+<div id="toastHost" class="toast-host" role="status" aria-live="polite"></div>
+<div id="modalHost"></div>
+<input type="file" id="filePicker" hidden>
+<input type="file" id="dirPicker" webkitdirectory directory multiple hidden>
+
+<script type="module">
+  import * as Xenova from './vendor/transformers.min.js';
+  window.Xenova = Xenova;
+  window.dispatchEvent(new Event('asr-runtime-ready'));
+</script>
+<script src="js/core.js"></script>
+<script src="js/formats.js"></script>
+<script src="js/media-export.js"></script>
+<script src="js/asr.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/pro.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>

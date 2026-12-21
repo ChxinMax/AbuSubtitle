@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AbuSubtitle Studio — 影视级字幕工作站</title>
+<meta name="description" content="全离线、零依赖的影视级字幕工作站。">
+<link rel="stylesheet" href="home.css">
+</head>
+<body data-theme="dark">
+<div class="shell">
+
+  <!-- 左侧常驻导航：把工作台功能全部串起来 -->
+  <aside class="rail" id="rail">
+    <a class="rail-brand" href="home.html" title="返回首页">
+      <span class="rail-logo">A</span>
+      <span class="rail-name"><b>AbuSubtitle</b><small>字幕工作站</small></span>
+    </a>
+    <button class="rail-collapse" id="railCollapse" title="收起 / 展开导航">«</button>
+
+    <nav class="rail-nav">
+      <div class="rail-group">
+        <div class="rail-glabel">创作中心</div>
+        <a class="rail-item active" href="home.html"><i>◫</i><span>工作台首页</span></a>
+        <a class="rail-item" href="index.html?new=1"><i>＋</i><span>新建项目</span></a>
+        <a class="rail-item" href="index.html?new=1"><i>◎</i><span>AI 智能识别</span></a>
+      </div>
+      <div class="rail-group">
+        <div class="rail-glabel">字幕工作台</div>
+        <a class="rail-item" href="index.html?template=ktv"><i>♪</i><span>卡拉OK逐字</span></a>
+        <a class="rail-item" href="index.html?template=mv"><i>✦</i><span>MV 花字</span></a>
+        <a class="rail-item" href="index.html?template=dialogue"><i>▤</i><span>影视对白</span></a>
+      </div>
+      <div class="rail-group">
+        <div class="rail-glabel">工程与输出</div>
+        <a class="rail-item" href="#projects"><i>▦</i><span>最近工程</span></a>
+        <a class="rail-item" href="index.html"><i>⇩</i><span>导出中心</span></a>
+        <a class="rail-item" href="output.html" target="_blank" rel="noopener"><i>▣</i><span>输出窗口 · OBS</span></a>
+      </div>
+      <div class="rail-group">
+        <div class="rail-glabel">系统</div>
+        <a class="rail-item" href="index.html#help"><i>?</i><span>帮助中心</span></a>
+        <a class="rail-item" href="https://github.com/ChxinMax" target="_blank" rel="noopener noreferrer"><i>⌥</i><span>GitHub 仓库</span></a>
+      </div>
+    </nav>
+
+    <div class="rail-foot"><span class="rail-dot"></span><span>本地运行 · 就绪</span></div>
+  </aside>
+
+  <!-- 右侧主工作区 -->
+  <div class="page">
+
+    <header class="topbar">
+      <nav class="crumb"><span>AbuSubtitle</span><b>/</b><span class="cur">字幕工作台</span></nav>
+      <div class="top-actions">
+        <span class="status"><i></i>就绪 · 本地运行</span>
+        <a class="btn-enter" href="index.html?new=1">＋ 新建项目</a>
+        <button class="theme-toggle" id="themeToggle" title="切换明暗主题">☀</button>
+      </div>
+    </header>
+
+    <main class="hero" id="features">
+      <p class="eyebrow">开源字幕工作站 · 全离线词级生产线</p>
+      <h1 class="title">
+        <span class="title-line">开源的</span>
+        <span class="title-frame"><span>影视级字幕工作站</span></span>
+      </h1>
+      <p class="subtitle">素材导入 → AI 识别 → 词级编辑 → 样式设计 → 成片导出<br>本地模型跑全流程 · 工程可打包迁移</p>
+      <div class="hero-btns">
+        <a class="hero-cta" href="index.html?new=1">新建项目 <span>→</span></a>
+        <a class="hero-ghost" href="index.html">恢复工程</a>
+      </div>
+      <ul class="modes" id="modes">
+        <li><b>01</b>卡拉OK逐字扫色</li>
+        <li><b>02</b>媒体制作校对</li>
+        <li><b>03</b>实时直播外挂</li>
+      </ul>
+    </main>
+
+    <section class="flow" id="flow">
+      <div class="flow-head"><span>字幕生产流程</span><em>六步完成 · 全程本地</em></div>
+      <div class="flow-grid">
+        <a class="flow-card" href="index.html?new=1"><b>01</b><span>素材导入</span><small>音频 · 视频 · 字幕</small></a>
+        <a class="flow-card" href="index.html?new=1"><b>02</b><span>歌词来源</span><small>粘贴 · 导入 · AI</small></a>
+        <a class="flow-card" href="index.html?new=1"><b>03</b><span>视频风格</span><small>KTV · MV · 对白</small></a>
+        <a class="flow-card" href="index.html"><b>04</b><span>词级编辑</span><small>时间轴 · 逐字校准</small></a>
+        <a class="flow-card" href="index.html"><b>05</b><span>成片导出</span><small>ASS · SRT · MP4</small></a>
+        <a class="flow-card" href="output.html" target="_blank" rel="noopener"><b>06</b><span>直播输出</span><small>透明窗 · OBS 源</small></a>
+      </div>
+    </section>
+
+    <section class="bottom" id="projects">
+      <div class="projects">
+        <div class="section-head">
+          <h2>最近工程</h2>
+          <span class="section-meta" id="projMeta">共 3 个 · 另存 1 个模板</span>
+        </div>
+        <div class="proj-grid" id="projGrid"></div>
+      </div>
+      <div class="tech-note">
+        <div class="tech-title"><i></i>零依赖 · 本地运行</div>
+        <div class="tech-sub">Chromium / 无需联网</div>
+      </div>
+    </section>
+
+    <footer class="footer">
+      <span>统一内核 · 词级 JSON · ASS · SRT · VTT · LRC · KSC · TTML/IMSC · H5 词级 JSON · 二级文件</span>
+      <span>v1.1 · 工作台版</span>
+    </footer>
+
+  </div>
+</div>
+<script src="js/core.js"></script>
+<script src="js/home.js"></script>
+</body>
+</html>

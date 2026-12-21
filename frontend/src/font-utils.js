@@ -1,0 +1,81 @@
+/* ============================================================
+ * 字体规范化：保证 预览(CSS) / 导出(ASS Fontname) / 烧录(libass) 用同一个字体名。
+ *
+ * 背景：
+ * - ASS 的 Style 行是逗号分隔，字体名里若带逗号（如 CSS fallback 串
+ *   "SimSun, serif"）会把列打乱，libass 解析失败。
+ * - ASS/libass 不认 CSS 通用族名（sans-serif/serif/monospace），
+ *   直接写进 Fontname 会静默回退到默认字体，与浏览器预览不一致。
+ *
+ * 本文件与后端 server.py 的 normalize_font / _FONT_GENERIC_MAP 语义保持一致。
+ * ============================================================ */
+
+// CSS 通用族名 -> 具体字体名（Windows 平台，与本系统 GDI 字体枚举一致）
+export const FONT_GENERIC_MAP = {
+  'sans-serif': 'Microsoft YaHei',
+  'serif': 'SimSun',
+  'monospace': 'Consolas',
+  'system-ui': 'Microsoft YaHei',
+  'cursive': 'KaiTi',
+  'fantasy': 'SimHei',
+};
+
+// 默认字体：具体字体名，不用 CSS 通用族名，保证三端一致
+export const DEFAULT_FONT = 'Microsoft YaHei';
+
+/**
+ * 把任意字体值规范化成单个字体名。
+ * - 复合 CSS 字体串（"SimSun, serif"）取第一段
+ * - CSS 通用族名映射成具体字体名
+ * - 去引号、去首尾空白
+ */
+export function normalizeFont(value, fallback = DEFAULT_FONT) {
+  if (!value) return fallback;
+  const first = String(value).split(',')[0].trim().replace(/^["']|["']$/g, '').trim();
+  if (!first) return fallback;
+  return FONT_GENERIC_MAP[first.toLowerCase()] || first;
+}
+
+// 字体中文友好名（用于下拉显示，value 仍是真实字体名）
+export const FONT_LABELS = {
+  'Microsoft YaHei': '微软雅黑',
+  'SimHei': '黑体',
+  'SimSun': '宋体',
+  'KaiTi': '楷体',
+  'FangSong': '仿宋',
+  'DengXian': '等线',
+  'Consolas': '等宽 · Consolas',
+  'Arial': 'Arial',
+  'Calibri': 'Calibri',
+  'Times New Roman': 'Times New Roman',
+};
+
+/** 字体的显示名：中文友好名优先，未收录的原样显示；系统默认单独标注。 */
+export function fontLabel(value) {
+  if (!value || value === 'sans-serif') return '系统默认';
+  const norm = normalizeFont(value);
+  return FONT_LABELS[norm] || FONT_LABELS[value] || value;
+}
+
+// 中英文字体名别名：中文 Windows 枚举出中文族名，工程/ASS 常用英文名，指向同一字体。
+// 用于判断"是否已安装"，避免把微软雅黑误报成未安装。与后端 _FONT_ALIASES 保持一致。
+const FONT_ALIASES = {
+  'microsoft yahei': ['microsoft yahei', '微软雅黑'],
+  'simhei': ['simhei', '黑体'],
+  'simsun': ['simsun', '宋体', '新宋体'],
+  'kaiti': ['kaiti', '楷体', '楷体_gb2312'],
+  'fangsong': ['fangsong', '仿宋', '仿宋_gb2312'],
+  'dengxian': ['dengxian', '等线'],
+  'consolas': ['consolas'],
+  'arial': ['arial'],
+};
+
+/** 判断字体是否已安装（systemFonts 为后端枚举的族名数组），含中英文别名。 */
+export function fontInstalled(value, systemFonts) {
+  if (!value || value === 'sans-serif') return true;
+  if (!systemFonts || !systemFonts.length) return true; // 枚举失败时不误报
+  const norm = normalizeFont(value).toLowerCase();
+  const aliases = FONT_ALIASES[norm] || [norm];
+  const installed = systemFonts.map(f => f.toLowerCase());
+  return aliases.some(a => installed.includes(a));
+}

@@ -1,0 +1,33 @@
+# ===== Python 虚拟环境与缓存 =====
+backend/.venv/
+__pycache__/
+*.pyc
+*.pyo
+
+# ===== 大模型权重（体积大，独立维护，不入库）=====
+models/
+
+# ===== Node 依赖 =====
+frontend/node_modules/
+node_modules/
+
+# ===== 运行期数据（工程/媒体/导出/版本/任务/日志/波形/live 等动态生成）=====
+backend/data/
+
+# ===== 浏览器调试 profile 与临时产物 =====
+backend/data/tmp/
+cdp-profile/
+*-profile/
+
+# ===== 调试截图 / 交付壳（根目录 _ 前缀）=====
+_*.png
+*.miora
+
+# ===== 旧版独立静态页的中间产物（保留源文件，忽略缓存）=====
+*.log
+*.tmp
+
+# ===== 系统文件 =====
+Thumbs.db
+desktop.ini
+.DS_Store

@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AbuSubtitle — 字幕输出</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: transparent; }
+  body.opaque { background: #000; }
+  #stage { position: fixed; inset: 0; }
+  canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  #hud {
+    position: fixed; left: 10px; top: 10px; z-index: 5; display: flex; gap: 8px; align-items: center;
+    font: 11px/1.4 "Segoe UI", "Microsoft YaHei", sans-serif; color: #aab4c2;
+    background: rgba(10,13,18,.82); border: 1px solid #2b3441; border-radius: 3px; padding: 5px 9px;
+  }
+  body.opaque #hud { display: flex; }
+  body.transparent #hud { display: none; }
+  #hud b { color: #58a0ff; font-weight: 600; }
+  #hud button {
+    border: 1px solid #394455; background: #1a202a; color: #c5ced9; border-radius: 2px;
+    padding: 2px 8px; font-size: 11px; cursor: pointer;
+  }
+  #hud button:hover { border-color: #2f7cf6; }
+  #hint {
+    position: fixed; inset: 0; display: grid; place-items: center; text-align: center;
+    color: #5a6573; font: 13px "Segoe UI", "Microsoft YaHei", sans-serif; pointer-events: none;
+  }
+  body.transparent #hint { color: rgba(255,255,255,.35); }
+  #hint.hidden { display: none; }
+  /* 无连接时的自助预览面板：选择工程文件即可在此显示字幕 */
+  #loader {
+    position: fixed; inset: 0; z-index: 8; display: grid; place-items: center;
+    background: rgba(8,11,16,.92); color: #d7dee8;
+    font: 13px/1.6 "Segoe UI", "Microsoft YaHei", sans-serif;
+  }
+  #loader.hidden { display: none; }
+  #loader .box {
+    width: min(440px, 86vw); border: 1px solid #2b3441; border-radius: 8px;
+    background: #10151d; padding: 22px 24px; text-align: center;
+  }
+  #loader h2 { margin: 0 0 6px; font-size: 16px; color: #eef3fa; }
+  #loader p { margin: 0 0 16px; color: #93a0b2; font-size: 12px; }
+  #loader label {
+    display: inline-block; cursor: pointer; border: 1px solid #2f7cf6; color: #cfe3ff;
+    background: #17325c; border-radius: 5px; padding: 9px 18px; font-size: 13px;
+  }
+  #loader label:hover { background: #1d4278; }
+  #loader input[type=file] { display: none; }
+  #loader .note { margin-top: 14px; color: #647184; font-size: 11px; }
+</style>
+</head>
+<body class="transparent">
+<div id="stage"><canvas id="c" width="1280" height="720"></canvas></div>
+<div id="hint">等待主工作站连接…<br><small>打开 index.html 并点击「输出窗口」</small></div>
+<div id="loader" class="hidden">
+  <div class="box">
+    <h2>字幕输出窗口</h2>
+    <p>此窗口可由主工作站实时驱动；单独打开时，选择工程文件即可在这里预览字幕。</p>
+    <label for="projFile">选择工程文件（.absub.json）</label>
+    <input type="file" id="projFile" accept=".json,.absub.json">
+    <div class="note">需要实时跟随编辑时，请从 index.html 点击「输出窗口」打开本页</div>
+  </div>
+</div>
+<div id="hud">
+  <b>ABUSUBTITLE OUTPUT</b>
+  <span id="status">未连接</span>
+  <button id="btnBg">切换背景</button>
+  <button id="btnFull">全屏</button>
+</div>
+<script>
+(function () {
+  'use strict';
+  var params = new URLSearchParams(location.search);
+  var transparent = params.get('bg') !== '0';
+  document.body.className = transparent ? 'transparent' : 'opaque';
+
+  var canvas = document.getElementById('c');
+  var ctx = canvas.getContext('2d');
+  var hint = document.getElementById('hint');
+  var status = document.getElementById('status');
+  var S = { state: null, last: 0, connected: false };
+
+  function setSize(w, h) {
+    w = Math.max(320, Math.min(4096, w | 0)); h = Math.max(240, Math.min(4096, h | 0));
+    if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+  }
+  function hexA(hex, a) {
+    var m = /^#?([0-9a-f]{6})$/i.exec(String(hex || '#000000'));
+    if (!m) return 'rgba(0,0,0,' + a + ')';
+    var h = m[1];
+    return 'rgba(' + parseInt(h.slice(0, 2), 16) + ',' + parseInt(h.slice(2, 4), 16) + ',' + parseInt(h.slice(4, 6), 16) + ',' + a + ')';
+  }
+  function fontString(s) {
+    return (s.italic ? 'italic ' : '') + s.fontWeight + ' ' + s.fontSize + 'px ' + s.fontFamily;
+  }
+  function progress(y, time, kind) {
+    if (kind !== 'karaoke') return 1;
+    if (time < y.start) return 0;
+    if (time >= y.end) return 1;
+    return Math.max(0, Math.min(1, (time - y.start) / Math.max(0.02, y.end - y.start)));
+  }
+  function activeSubs(list, time, maxLines, gapHold) {
+    list = Array.isArray(list) ? list : [];
+    var n = Math.max(1, maxLines || 2);
+    var inRange = list.filter(function (x) { return time >= x.start - 0.001 && time <= x.end + 0.001; });
+    if (inRange.length) return inRange.slice(0, n);
+    if (gapHold === false || !list.length) return [];
+    var prev = null;
+    for (var i = 0; i < list.length; i++) { if (list[i].end + 0.001 < time) prev = list[i]; else break; }
+    if (!prev) return [];
+    if (!list.some(function (x) { return x.start > time; })) return [];
+    return [prev];
+  }
+  function render() {
+    var st = S.state;
+    if (!st) { ctx.clearRect(0, 0, canvas.width, canvas.height); return; }
+    var res = String(st.resolution || '1280x720').split('x');
+    setSize(parseInt(res[0], 10) || 1280, parseInt(res[1], 10) || 720);
+    var W = canvas.width, H = canvas.height, s = st.style || {}, time = st.time || 0;
+    ctx.clearRect(0, 0, W, H);
+    var list = activeSubs(st.subtitles, time, s.maxLines, st.gapHold);
+    if (!list.length) return;
+    ctx.font = fontString(s); ctx.textBaseline = 'alphabetic'; ctx.lineJoin = 'round';
+    var marginH = W * (1 - (st.safeArea || 90) / 100) / 2;
+    var align = Number(s.alignment || 2);
+    var horiz = (align % 3 === 1) ? marginH : (align % 3 === 2 ? W / 2 : W - marginH);
+    var vert = align <= 3 ? H - (s.marginV || 60) : (align <= 6 ? H / 2 : (s.marginV || 60) + s.fontSize);
+    var lineH = s.fontSize + (s.lineSpacing || 0);
+    var startY = vert - (list.length - 1) * lineH;
+    list.forEach(function (sub, li) {
+      var tokens = (s.kind === 'karaoke' && sub.syllables && sub.syllables.length)
+        ? sub.syllables : [{ text: sub.text, start: sub.start, end: sub.end }];
+      var widths = tokens.map(function (y) { return ctx.measureText(String(y.text || '')).width + (s.spacing || 0); });
+      var total = widths.reduce(function (a, b) { return a + b; }, 0);
+      var x = horiz - (align % 3 === 1 ? 0 : (align % 3 === 2 ? total / 2 : total));
+      var y = startY + li * lineH;
+      if (s.backAlpha > 0) {
+        ctx.fillStyle = hexA(s.backColor, s.backAlpha / 100);
+        ctx.fillRect(x - 12, y - s.fontSize - 8, total + 24, s.fontSize + 18);
+      }
+      ctx.shadowColor = 'transparent'; ctx.shadowBlur = 0;
+      tokens.forEach(function (tok, i) {
+        var txt = String(tok.text == null ? '' : tok.text), tx = x; x += widths[i];
+        if (!txt.trim()) return;
+        var pr = progress(tok, time, s.kind);
+        ctx.lineWidth = Math.max(0, (s.outlineWidth || 0) * 2); ctx.strokeStyle = s.outline || '#000';
+        if (ctx.lineWidth > 0) ctx.strokeText(txt, tx, y);
+        ctx.fillStyle = s.primary || '#fff'; ctx.fillText(txt, tx, y);
+        if (pr > 0) {
+          ctx.save();
+          var cw = Math.max(1, ctx.measureText(txt).width * pr + (s.outlineWidth || 0) * 2);
+          ctx.beginPath(); ctx.rect(tx - (s.outlineWidth || 0), y - s.fontSize * 1.25, cw, s.fontSize * 1.75); ctx.clip();
+          if (s.karaokeMode === 'glow') { ctx.shadowColor = s.secondary || '#35c8ff'; ctx.shadowBlur = s.fontSize * 0.42; }
+          ctx.lineWidth = Math.max(0, (s.outlineWidth || 0) * 2); ctx.strokeStyle = s.outline || '#000';
+          if (ctx.lineWidth > 0) ctx.strokeText(txt, tx, y);
+          ctx.fillStyle = s.secondary || '#35c8ff'; ctx.fillText(txt, tx, y);
+          ctx.restore();
+        }
+      });
+    });
+  }
+  function loop() { render(); requestAnimationFrame(loop); }
+
+  /* 独立预览：单独打开本窗口（如预览面板 / OBS 浏览器源）时没有主工作站
+     推送 ABS_STATE。此时从本机工程读取当前工程并显示一帧，避免永远黑屏。
+     有 opener 推送时会被实时状态自动覆盖。 */
+  function applyProject(p, label) {
+    if (!p || !Array.isArray(p.subtitles) || !p.subtitles.length) return false;
+    var t = parseFloat(params.get('t'));
+    if (!isFinite(t)) t = Number(p.subtitles[0].start) + 0.01;
+    S.state = {
+      type: 'ABS_STATE',
+      mode: p.mode || 'karaoke',
+      resolution: (p.settings && p.settings.resolution) || '1280x720',
+      safeArea: (p.settings && p.settings.safeArea) || 90,
+      gapHold: !!(p.settings && p.settings.gapHold),
+      style: p.style || {},
+      subtitles: p.subtitles,
+      time: t
+    };
+    S.connected = true;
+    hint.classList.add('hidden');
+    document.getElementById('loader').classList.add('hidden');
+    status.textContent = label;
+    render();
+    return true;
+  }
+  function bootstrapLocal() {
+    try {
+      var raw = localStorage.getItem('abusub.studio.v1.current');
+      if (!raw) return false;
+      return applyProject(JSON.parse(raw), '独立预览 · 本机工程');
+    } catch (e) { return false; }
+  }
+  // 无 opener、无本机缓存时，允许用户直接选择工程文件预览
+  function showLoader() {
+    document.getElementById('loader').classList.remove('hidden');
+    hint.classList.add('hidden');
+    status.textContent = '未连接 · 可载入工程文件';
+  }
+  document.getElementById('projFile').addEventListener('change', function () {
+    var f = this.files && this.files[0];
+    if (!f) return;
+    var reader = new FileReader();
+    reader.onload = function () {
+      try {
+        var p = JSON.parse(String(reader.result || ''));
+        if (!applyProject(p, '文件预览 · ' + (p.name || f.name))) {
+          alert('该文件不是有效的字幕工程（缺少字幕数据）');
+        }
+      } catch (e) { alert('无法解析工程文件：' + e.message); }
+    };
+    reader.readAsText(f, 'utf-8');
+  });
+
+  window.addEventListener('message', function (e) {
+    var d = e.data;
+    if (!d || d.type !== 'ABS_STATE') return;
+    S.state = d; S.last = Date.now();
+    if (!S.connected) {
+      S.connected = true; hint.classList.add('hidden');
+      status.textContent = '已连接 · ' + (d.mode === 'live' ? '直播模式' : d.mode === 'karaoke' ? '卡拉OK' : '媒体制作');
+    }
+    render();
+  });
+  window.addEventListener('resize', render);
+  document.getElementById('btnBg').addEventListener('click', function () {
+    transparent = !transparent;
+    document.body.className = transparent ? 'transparent' : 'opaque';
+  });
+  document.getElementById('btnFull').addEventListener('click', function () {
+    if (document.fullscreenElement) document.exitFullscreen();
+    else document.documentElement.requestFullscreen && document.documentElement.requestFullscreen();
+  });
+  if (window.opener) {
+    // 由编辑器打开：请求推送实时状态；2.5 秒内没有响应则退回本机工程预览或载入面板
+    try { window.opener.postMessage({ type: 'ABS_PING' }, '*'); } catch (e) { }
+    setTimeout(function () { if (!S.connected && !bootstrapLocal()) showLoader(); }, 2500);
+  } else {
+    // 单独打开（预览面板 / OBS）：先读本机工程，读不到则显示载入面板
+    if (!bootstrapLocal()) showLoader();
+  }
+  loop();
+})();
+</script>
+</body>
+</html>
