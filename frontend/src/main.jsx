@@ -1584,7 +1584,8 @@ function Dashboard({ go }) {
   const s = overview?.stats || {};
   const checks = overview?.checks || {};
   const gpuOk = (overview?.gpu || health?.gpu) === 'cuda';
-  const allChecksOk = ['ffmpeg', 'frontend', 'models', 'fonts'].every(k => checks[k]);
+  const hasChecks = Object.keys(checks).length > 0;
+  const allChecksOk = hasChecks && ['ffmpeg', 'frontend', 'models', 'fonts'].every(k => checks[k]);
 
   const openCap = (to) => {
     if (to.startsWith('help:')) window.dispatchEvent(new CustomEvent('abusub:help', { detail: to.slice(5) }));
@@ -1607,8 +1608,9 @@ function Dashboard({ go }) {
           <span className={'status-chip ' + (gpuOk ? 'ok' : 'warn')}>
             <i className="chip-dot" />{gpuOk ? 'GPU 加速就绪' : 'CPU 模式'}
           </span>
-          <span className={'status-chip ' + (allChecksOk ? 'ok' : 'warn')}>
-            <i className="chip-dot" />{allChecksOk ? '系统自检通过' : '部分自检未通过'}
+          <span className={'status-chip ' + (!hasChecks ? '' : allChecksOk ? 'ok' : 'warn')}>
+            <i className={'chip-dot' + (!hasChecks ? ' muted' : '')} />
+            {!hasChecks ? '系统自检中…' : allChecksOk ? '系统自检通过' : '部分自检未通过'}
           </span>
           <span className="status-chip"><i className="chip-dot muted" />后端服务已连接</span>
         </div>
