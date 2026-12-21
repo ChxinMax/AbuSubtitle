@@ -58,6 +58,7 @@ import io
 import wave
 import struct
 import socket
+import shutil
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs, unquote, urlsplit
 
@@ -127,13 +128,15 @@ TEMPLATES_FILE = os.path.join(TEMPLATES_DIR, "library.json")
 def find_ffmpeg():
     """按优先级找 ffmpeg：环境变量 > PATH > 常见安装位置。"""
     cands = [os.environ.get("ABSUB_FFMPEG")]
-    cands += ["ffmpeg"]
+    # 绝对路径候选优先于裸 "ffmpeg"：win32 原生子进程对 PATH 中 MSYS 风格命令解析不稳，
+    # 优先用 WinGet/剪映的确定路径，避免服务不同启动方式下 ffmpeg"时有时无"。
     for p in (os.path.join(os.environ.get("LOCALAPPDATA", ""), "Microsoft", "WinGet", "Links", "ffmpeg.exe"),
               r"C:\Users\Administrator\AppData\Local\Microsoft\WinGet\Links\ffmpeg.exe",
               r"C:\ffmpeg\bin\ffmpeg.exe",
               os.path.join(os.environ.get("LOCALAPPDATA", ""), "JianyingPro", "Apps", "11.6.0.14552", "ffmpeg.exe")):
         if p:
             cands.append(p)
+    cands += ["ffmpeg"]
     for c in cands:
         if not c:
             continue
@@ -141,7 +144,10 @@ def find_ffmpeg():
             r = subprocess.run([c, "-version"], stdout=subprocess.DEVNULL,
                                stderr=subprocess.DEVNULL, timeout=5, shell=False)
             if r.returncode == 0:
-                return c
+                # 必须返回绝对路径：裸命令名（如 "ffmpeg"）在 cwd=TMP_DIR 的子进程里
+                # 依赖 PATH，服务由不同方式启动（bat/ps1/计划任务）时 PATH 不一致，易"时有时无"。
+                resolved = shutil.which(c)
+                return resolved if resolved else c
         except Exception:
             continue
     return None
