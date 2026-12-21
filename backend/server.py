@@ -1414,6 +1414,22 @@ def solid_bg_color(bg, project=None):
     return SOLID_BG_COLORS.get(key, SOLID_BG_COLORS["black"])
 
 
+# 导出文件名：磁盘上仍用 uuid 保证安全/不覆盖，但下载时给「项目名 字幕文件…」的可读名。
+# 模式后缀让多种导出物一眼可区分；中文/空格经 download 属性交给浏览器，不走 URL 白名单。
+def export_display_name(project, mode):
+    raw = str((project or {}).get("name") or "字幕工程")
+    raw = re.sub(r'[\\/:*?"<>|\r\n\t]+', "_", raw)
+    raw = re.sub(r"\s+", " ", raw).strip(" .")
+    raw = raw[:60] or "字幕工程"
+    suffix = {
+        "burn": "字幕文件.mp4",
+        "solid": "字幕文件（纯色背景）.mp4",
+        "transparent_mov": "字幕文件（透明层）.mov",
+        "green": "字幕文件（绿幕）.mp4",
+    }.get(mode, "字幕文件.mp4")
+    return raw + " " + suffix
+
+
 def render_video_core(project, mode, on_progress=None, bg=None):
     """渲染视频，返回 dict(name,size,url)。mode: burn|green|solid|transparent_mov。"""
     ff = find_ffmpeg()
@@ -1433,7 +1449,9 @@ def render_video_core(project, mode, on_progress=None, bg=None):
         def _res():
             """统一返回结构：同步/异步导出共用，字体警告也在异步路径保留。"""
             _missing = check_project_fonts(project)
-            return {"ok": True, "mode": mode, "name": out_name, "size": os.path.getsize(out),
+            return {"ok": True, "mode": mode, "name": out_name,
+                    "downloadName": export_display_name(project, mode),
+                    "size": os.path.getsize(out),
                     "url": "/api/export/download?file=" + out_name,
                     "fontWarning": ("以下字体本机未安装，烧录时 libass 会回退到系统默认字体：" + "、".join(_missing)) if _missing else None}
         dur = max(1.0, float(project.get("duration") or 0) or 0)

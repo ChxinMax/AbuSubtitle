@@ -4723,9 +4723,9 @@ function ExportCenter() {
       </div>}
       {videoError && <div className="alert err">{videoError}</div>}
       {videoResult && <div className="alert ok">
-        渲染完成：<a href={videoResult.url} download style={{ color: 'var(--accent)' }}>{videoResult.name}</a>
+        渲染完成：<a href={videoResult.url} download={videoResult.downloadName || videoResult.name} style={{ color: 'var(--accent)' }}>{videoResult.downloadName || videoResult.name}</a>
         （{(videoResult.size / 1048576).toFixed(1)} MB）<div style={{ marginTop: 10 }}>
-          <a href={videoResult.url} download className="btn mini">⇩ 下载文件</a>
+          <a href={videoResult.url} download={videoResult.downloadName || videoResult.name} className="btn mini">⇩ 下载文件</a>
         </div>
         {videoResult.fontWarning && <div className="font-warn">⚠ {videoResult.fontWarning}</div>}
       </div>}
