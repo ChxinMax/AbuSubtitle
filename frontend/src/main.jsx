@@ -604,7 +604,7 @@ function ModeTabs({ active = 'karaoke', onSelect }) {
 const clampLayout = (v, min, max, fallback) => Number.isFinite(v) ? Math.max(min, Math.min(max, v)) : fallback;
 const DEFAULT_LAYOUT = { leftW: 340, rightW: 300, bottomH: 188 };
 
-function StudioFrame({ project, dirty, mode, onModeChange, go, health, left, right, bottom, children, onSave, onSaveAs, onClose, onExport, onEditAction = null, onCanvasChange = null, onRename = null }) {
+function StudioFrame({ project, dirty, mode, onModeChange, go, health, left, right, bottom, children, onSave, onSaveAs, onClose, onExport, onEditAction = null, onCanvasChange = null, onRename = null, onUndo = null, canUndo = false }) {
   const p = project;
   const { createProject } = useContext(AppCtx);
   // ===== 可拖拽面板布局：左栏宽 / 右栏宽 / 底部时间轴高（持久化到 localStorage） =====
@@ -859,6 +859,8 @@ function StudioFrame({ project, dirty, mode, onModeChange, go, health, left, rig
           : <span className={'proj-rename' + (onRename ? '' : ' readonly')} title={onRename ? '点击重命名工程' : ''} onClick={beginRename}>
               项目名称：{p?.name || '未命名工程'}{onRename && <span className="proj-rename-pen">✎</span>}{dirty && <i className="studio-dirty" title="有未保存修改">●</i>}
             </span>}
+          {onUndo && <span className="studio-meta-divider"></span>}
+          {onUndo && <button className="studio-undo-btn" title="撤销 (Ctrl+Z)" disabled={!canUndo} onClick={onUndo}>↶ 撤销</button>}
       </div>
       <div className="studio-body">
         <aside className="studio-left">{left}</aside>
@@ -1179,6 +1181,8 @@ function Timeline({ subtitles = [], time = 0, duration = 0, onSeek, fps = 30, li
       window.removeEventListener('mousemove', move);
       window.removeEventListener('mouseup', up);
       setClipDrag(null);
+      // 零位移=点选，不写回也不记撤销（否则吸附帧会把"选中"变成一条空撤销）
+      if (Math.abs(ev.clientX - e.clientX) < 2 && Math.abs(ev.clientY - e.clientY) < 2) return;
       const landed = hitTrack(ev.clientY) || trackId;
       // 跨轨移动：只切归属，时间段不动（only 中间拖动模式，边缘伸缩不跨轨）
       if (mode === 'move' && onClipMove && landed && landed !== trackId) {
@@ -1223,6 +1227,7 @@ function Timeline({ subtitles = [], time = 0, duration = 0, onSeek, fps = 30, li
     const up = (ev) => {
       window.removeEventListener('mousemove', move);
       window.removeEventListener('mouseup', up);
+      if (Math.abs(ev.clientX - e.clientX) < 2) { setSylDrag(null); return; } // 零位移=点选，不记撤销
       const r = compute(ev.clientX);
       setSylDrag(null);
       const changed = r.syllables.some((w, i) =>
@@ -3391,7 +3396,8 @@ function Editor() {
       tool={tool} setTool={setTool} spectrum={spectrum} meter={meter}
       onSeek={t => { setTime(t); setPlaying(false); }} />}
     onSave={save} onSaveAs={saveAsCopy} onClose={closeProject} onExport={() => go('/export')}
-    onEditAction={handleEditAction} onCanvasChange={patchCanvas} onRename={renameProject}>{center}
+    onEditAction={handleEditAction} onCanvasChange={patchCanvas} onRename={renameProject}
+    onUndo={undo} canUndo={undoRef.current.length > 0}>{center}
     {showWysiwyg && <div className="wysiwyg-modal" onClick={() => setShowWysiwyg(false)}>
       <div className="wysiwyg-box" onClick={e => e.stopPropagation()}>
         <div className="wysiwyg-head"><b>真实烧录帧 · {tc(time)}</b><button onClick={() => setShowWysiwyg(false)}>✕</button></div>
