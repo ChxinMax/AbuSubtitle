@@ -913,7 +913,8 @@ function SylStrip({ s, onSylDown, dragK }) {
     const l = pct(w.start), r = pct(w.end);
     return <React.Fragment key={i}>
       <i className="tl-syl-cell" style={{ left: l + '%', width: Math.max(0.4, r - l) + '%' }}
-        title={(w.text || '') + '  ' + w.start.toFixed(2) + '–' + w.end.toFixed(2) + 's'}>{w.text}</i>
+        title={(w.text || '') + '  ' + w.start.toFixed(2) + '–' + w.end.toFixed(2) + 's\n拖动调整这个字的时长（后面的字波纹联动）'}
+        onMouseDown={onSylDown ? (e) => onSylDown(e, i + 1) : undefined}>{w.text}</i>
       {onSylDown && <i className={'tl-syl-sep' + (dragK === i + 1 ? ' active' : '')}
         style={{ left: r + '%' }} title="拖动调整逐字时长（后面的字波纹联动，字间保持无缝）"
         onMouseDown={e => onSylDown(e, i + 1)} />}

@@ -1460,8 +1460,9 @@ body.abusub-resizing-h,body.abusub-resizing-h *{cursor:row-resize!important;user
   background:rgba(0,0,0,.32);border-radius:2px;overflow:hidden}
 .tl-syl-cell{position:absolute;top:0;bottom:0;display:flex;align-items:center;justify-content:center;
   font-size:9px;line-height:1;color:#eaf1ff;background:#16307a;border-right:1px solid rgba(255,255,255,.28);
-  overflow:hidden;white-space:nowrap;pointer-events:none}
+  overflow:hidden;white-space:nowrap;cursor:ew-resize;user-select:none}
 .tl-syl-cell:last-child{border-right:0}
+.tl-syl-cell:hover{background:#2855b8;color:#fff}
 /* 字间分界线手柄：细竖条+中点，hover 变亮加宽，拖动改前字时长并让后字整体平移 */
 .tl-syl-sep{position:absolute;top:0;bottom:0;width:8px;transform:translateX(-50%);
   cursor:ew-resize;z-index:4;display:flex;align-items:center;justify-content:center}
@@ -1471,7 +1472,6 @@ body.abusub-resizing-h,body.abusub-resizing-h *{cursor:row-resize!important;user
   background:rgba(255,255,255,.5);opacity:0;transition:opacity .12s}
 .tl-syl-sep:hover::before,.tl-syl-sep.active::before{width:2px;background:#ffd54a}
 .tl-syl-sep:hover::after,.tl-syl-sep.active::after{opacity:1;background:#ffd54a}
-.tl-clip:hover .tl-syl-cell{background:#1c3a94}
 /* 手柄在红/蓝实心块上统一浅色 */
 .tl-clip-handle{background:rgba(255,255,255,.16);border-color:rgba(255,255,255,.5)}
 .tl-clip-handle::after{background:rgba(255,255,255,.85)}
