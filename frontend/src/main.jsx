@@ -6,6 +6,7 @@ import { FX_TEMPLATES, FX_CATEGORIES, FX_TAGS, FX_BY_ID, fxToStyle, fxCatsForMod
 import { LAYOUT_PRESETS, LAYOUT_CATEGORIES, LAYOUT_BY_ID, layoutToStyle } from './layout-presets.js';
 import { allRenderTracks, trackStyle, trackSubs, mainTrackExclusions, SCENE_TEMPLATES, SCENE_CATEGORIES, SCENE_BY_ID, applySceneTemplate, TRACK_ROLES, TRACK_COLORS, makeTrack, ensureDefaultTracks, AUX_TRACK_ID } from './track-model.js';
 import { normalizeFont, fontLabel, fontInstalled, isBundledFont, loadBundledFonts, DEFAULT_FONT } from './font-utils.js';
+import { karaTiming, remapSyllablesForDelay } from './karaoke-timing.js';
 import './style.css';
 
 const AppCtx = createContext(null);
@@ -155,33 +156,6 @@ function isPunched(s) {
   return !!(s && s.start != null && s.end != null
     && isFinite(Number(s.start)) && isFinite(Number(s.end))
     && Number(s.end) > Number(s.start));
-}
-
-// 卡拉OK变色时机：文字在 start 出现（白），sweepStart 开始扫色，end 扫完，visibleEnd 消失。
-// delay：行级 karaDelay 优先，回退到 style.karaokeDelay；hold：行级 karaHold 优先，回退到 style.karaokeHold。
-function karaTiming(s, style, fps = 30) {
-  const start = Number(s?.start) || 0;
-  const rawEnd = Number(s?.end);
-  const end = isFinite(rawEnd) && rawEnd > start ? rawEnd : start + 1 / fps;
-  const span = end - start;
-  const minLen = 1 / fps;
-  const rawDelay = Number(s?.karaDelay ?? style?.karaokeDelay ?? 0);
-  const delay = Math.max(0, Math.min(Math.max(0, span - minLen), isFinite(rawDelay) ? rawDelay : 0));
-  const rawHold = Number(s?.karaHold ?? style?.karaokeHold ?? 0);
-  const hold = Math.max(0, isFinite(rawHold) ? rawHold : 0);
-  return { start, end, span, delay, hold, sweepStart: start + delay, visibleEnd: end + hold };
-}
-
-// 把逐字时间从原句 [start,end] 压缩映射到变色窗口 [sweepStart,end]，保证扫色在 end 恰好完成。
-function remapSyllablesForDelay(syllables, kt) {
-  const arr = (syllables || []).filter(w => w && isFinite(Number(w.start)) && isFinite(Number(w.end)));
-  if (!arr.length || kt.delay <= 0) return arr;
-  const ratio = Math.max(0.001, (kt.span - kt.delay) / kt.span);
-  return arr.map(w => ({
-    ...w,
-    start: +(kt.sweepStart + (Number(w.start) - kt.start) * ratio).toFixed(4),
-    end: +(kt.sweepStart + (Number(w.end) - kt.start) * ratio).toFixed(4)
-  }));
 }
 
 // 渲染单轨的一行字幕（含花字/竖排/飘动/变形），返回是否绘制了内容

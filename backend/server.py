@@ -1099,6 +1099,45 @@ def _num_or(value, default):
         return default
 
 
+def kara_timing(sub, style, fps=30):
+    r"""卡拉OK时间语义规范（与前端 src/karaoke-timing.js 的 karaTiming 严格对拍一致）。
+
+    这是预览与导出的单一真源：delay/hold/变色起点/停留终点/逐字压缩系数
+    全部在这里计算，build_ass 与前端 drawOneTrack 都从同一套规则派生。
+    任何改动都必须先跑 tests/parity/test_parity.py，确保前后端逐字段一致。
+
+    返回 dict: start,end,span,delay,hold,sweepStart,visibleEnd,kfScale
+    """
+    start = _num_or(sub.get("start"), 0.0)
+    raw_end = sub.get("end")
+    try:
+        raw_end = float(raw_end)
+    except (TypeError, ValueError):
+        raw_end = None
+    min_len = 1.0 / fps if fps else 0.001
+    end = raw_end if (raw_end is not None and raw_end > start) else start + min_len
+    span = end - start
+
+    raw_delay = sub.get("karaDelay")
+    if raw_delay is None:
+        raw_delay = style.get("karaokeDelay", 0)
+    # 上限固定 0.001：与前端 clampDelay 一致，且保持既有导出行为不变
+    delay = max(0.0, min(max(0.0, span - 0.001), _num_or(raw_delay, 0.0)))
+
+    raw_hold = sub.get("karaHold")
+    if raw_hold is None:
+        raw_hold = style.get("karaokeHold", 0)
+    hold = max(0.0, _num_or(raw_hold, 0.0))
+
+    kf_scale = max(0.001, (span - delay) / span) if span > 0 else 1.0
+    return {
+        "start": start, "end": end, "span": span,
+        "delay": delay, "hold": hold,
+        "sweepStart": start + delay, "visibleEnd": end + hold,
+        "kfScale": kf_scale,
+    }
+
+
 def _ass_escape(text):
     return str(text or "").replace("\\", "/").replace("{", "(").replace("}", ")").replace("\n", " ")
 
@@ -1346,29 +1385,20 @@ def build_ass(project, green=False):
         for idx, sub in enumerate(subs or []):
             if excluded is not None and idx in excluded:
                 continue
-            # 变色时机：行级 karaDelay / karaHold 优先，回退到 style.karaokeDelay / karaokeHold；hold 唱完后停留
-            raw_start = float(sub.get("start") or 0)
-            raw_end = float(sub.get("end") or raw_start)
-            span = max(0.001, raw_end - raw_start)
-            raw_delay = sub.get("karaDelay")
-            if raw_delay is None:
-                raw_delay = rst.get("karaokeDelay", st.get("karaokeDelay", 0))
-            try:
-                delay = max(0.0, min(span - 0.001, float(raw_delay or 0)))
-            except (TypeError, ValueError):
-                delay = 0.0
-            raw_hold = sub.get("karaHold")
-            if raw_hold is None:
-                raw_hold = rst.get("karaokeHold", st.get("karaokeHold", 0))
-            try:
-                hold = max(0.0, float(raw_hold or 0))
-            except (TypeError, ValueError):
-                hold = 0.0
+            # 变色时机：统一走 kara_timing() 规范（与前端 src/karaoke-timing.js 对拍锁定）
+            _eff_style = dict(st); _eff_style.update(rst.get("karaokeDelay") is not None and {"karaokeDelay": rst["karaokeDelay"]} or {})
+            _eff_style.update(rst.get("karaokeHold") is not None and {"karaokeHold": rst["karaokeHold"]} or {})
+            kt = kara_timing(sub, _eff_style)
+            raw_start = kt["start"]
+            raw_end = kt["end"]
+            span = kt["span"]
+            delay = kt["delay"]
+            hold = kt["hold"]
             start = _ass_time(raw_start)
-            kstart = _ass_time(raw_start + delay)
+            kstart = _ass_time(kt["sweepStart"])
             end = _ass_time(raw_end)
-            vend = _ass_time(raw_end + hold)
-            kf_scale = (span - delay) / span if span > 0 else 1.0
+            vend = _ass_time(kt["visibleEnd"])
+            kf_scale = kt["kfScale"]
             words = sub.get("syllables") or [{"text": sub.get("text", ""), "start": sub.get("start"), "end": sub.get("end")}]
             ov = str(sub.get("effect") or "").strip()
             # 行级画布编辑框：归一化 box -> ASS \pos + \fs，与前端预览一致
