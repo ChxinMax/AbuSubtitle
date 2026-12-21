@@ -12,8 +12,10 @@ AbuSubtitle Station · 本地工作站服务（零 Web 框架，仅 Python 标�
   backend/.venv/Scripts/python.exe backend/server.py
 路由：
   GET  /api/health              -> 服务/推理引擎/GPU 状态
+  GET  /api/diagnostics         -> 工业级自检：ffmpeg/模型/磁盘/字体/任务/引擎
   GET  /api/config              -> 前端运行配置（推理模式、build 号）
   GET  /api/logs?lines=300      -> 本机运行日志尾部（帮助菜单「显示日志文件」）
+  GET  /api/formats             -> 后端字幕格式引擎能力清单（22 种）
   GET  /api/fonts               -> 本机已安装字体族名列表（样式面板字体下拉）
   GET  /api/projects            -> 工程列表
   GET  /api/project?id=         -> 读取单个工程
@@ -26,11 +28,19 @@ AbuSubtitle Station · 本地工作站服务（零 Web 框架，仅 Python 标�
   POST /api/export/video/async  -> 异步渲染，返回 taskId
   GET  /api/export/download?file= -> 下载成片
   POST /api/export/batch        -> {projectId} -> 打包所有字幕格式为 zip
+  POST /api/export/subtitle     -> {project|projectId, format} -> 后端单一真源导出字幕文本
+  POST /api/qc/check            -> {project|projectId, rules} -> 后端 QC 检查 + 报告
   GET  /api/project/versions?id=  -> 工程版本历史
   POST /api/project/version/restore -> {id, version} -> 回滚到指定版本
+  GET  /api/backup/list         -> 数据备份列表
+  POST /api/backup/create       -> {scope:projects|full} -> 创建备份 zip
+  POST /api/backup/restore      -> {file, confirm:true} -> 从备份合并恢复（自动前置备份）
+  GET  /api/backup/download?file= -> 下载备份 zip
   POST /api/translate           -> {texts, target} -> 机翻（需配置 ABSUB_TRANSLATE_URL）
   GET  /api/task/status?id=     -> 异步任务状态
   GET  /api/task/list           -> 任务列表（崩溃恢复后可查）
+  POST /api/task/retry          -> {id} -> 重试失败/中断的导出任务
+  POST /api/task/cancel         -> {id} -> 取消排队中的任务
   GET  /api/live/sessions       -> 实时直播会话列表
   GET  /api/live/session?id=    -> 实时直播会话记录（含 SRT）
   POST /api/live/session        -> 创建/重置直播会话
@@ -67,6 +77,8 @@ try:
 except ImportError:  # 从仓库根目录启动时兼容
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     from auto_timing import align_lyrics_to_words
+import format_engine   # 后端字幕格式引擎（替代主链路对 js/formats.js 的依赖）
+import qc_engine       # 后端质检引擎（替代主链路对 js/qc.js 的依赖）
 
 # ---------- CUDA DLL 路径（pip 安装的 nvidia-* 包，必须在 import ctranslate2 前注册）----------
 def _setup_cuda_dll_paths():
@@ -118,6 +130,7 @@ LIVE_DIR = os.path.join(BACKEND, "data", "live")                          # 实�
 TEMPLATES_DIR = os.path.join(BACKEND, "data", "templates")                # 系统样式模板库（用户另存）
 LOG_DIR = os.path.join(BACKEND, "data", "log")                             # 运行日志（帮助菜单「显示日志文件」读取）
 LOG_FILE = os.path.join(LOG_DIR, "server.log")
+BACKUP_DIR = os.path.join(BACKEND, "data", "backups")                      # 数据备份（工程/版本/模板/直播/素材）
 STATIC_ROOT = ROOT                                                        # 静态资源根（前端 dist 或旧版）
 BUNDLED_FONT_DIR = os.path.join(BACKEND, "assets", "fonts")                # 内置字体库（随软件分发，保证换电脑导出一致）
 
@@ -170,7 +183,7 @@ def is_bundled_font(name):
         return False
     n = str(name).strip().lower()
     return any(k.lower() == n for k in BUNDLED_FONTS)
-for d in (PROJECTS_DIR, MEDIA_DIR, TMP_DIR, EXPORT_DIR, VERSIONS_DIR, TASKS_DIR, LIVE_DIR, TEMPLATES_DIR, LOG_DIR):
+for d in (PROJECTS_DIR, MEDIA_DIR, TMP_DIR, EXPORT_DIR, VERSIONS_DIR, TASKS_DIR, LIVE_DIR, TEMPLATES_DIR, LOG_DIR, BACKUP_DIR):
     os.makedirs(d, exist_ok=True)
 TEMPLATES_FILE = os.path.join(TEMPLATES_DIR, "library.json")
 
@@ -300,6 +313,215 @@ def task_recover():
     for _, fn, _ in terminal_recs[TASK_KEEP:]:
         try: os.remove(os.path.join(TASKS_DIR, fn))
         except Exception: pass
+
+
+def task_cancel(tid):
+    """取消排队中的任务；已跑起来的 ffmpeg 不允许强杀，避免留下半成品成片。"""
+    t = task_get(tid)
+    if not t:
+        return {"ok": False, "error": "task not found"}
+    if t.get("status") not in ("pending", "queued"):
+        return {"ok": False, "error": "任务已开始运行，无法取消；请等待结束或重启服务后重试"}
+    with _export_queue_lock:
+        if tid in _export_queue:
+            _export_queue.remove(tid)
+    task_update(tid, status="cancelled", label="已取消", progress=0,
+                error="用户取消", cancelledAt=int(time.time() * 1000))
+    return {"ok": True, "task": task_get(tid)}
+
+
+def task_retryable(tid):
+    t = task_get(tid)
+    if not t:
+        return False, None, "task not found"
+    if t.get("kind") != "video_export":
+        return False, t, "该类型任务暂不支持重试"
+    if t.get("status") not in ("error", "interrupted", "cancelled"):
+        return False, t, "只有失败/中断/已取消的任务可以重试"
+    return True, t, ""
+
+
+def task_summary():
+    out = {"total": 0, "queued": 0, "running": 0, "done": 0, "error": 0, "interrupted": 0}
+    if not os.path.isdir(TASKS_DIR):
+        return out
+    for fn in os.listdir(TASKS_DIR):
+        if not fn.endswith(".json"):
+            continue
+        t = task_get(fn[:-5])
+        if not t:
+            continue
+        out["total"] += 1
+        s = str(t.get("status") or "unknown")
+        out[s] = out.get(s, 0) + 1
+    return out
+
+
+def start_export_task(pid, mode, bg=""):
+    """创建并启动异步渲染任务；重试接口复用同一入口，保证行为一致。"""
+    pp = project_path(pid)
+    if not pp or not os.path.isfile(pp):
+        return None, "project not found"
+    try:
+        project = load_project_file(pp)
+    except Exception as e:
+        return None, "读取工程失败：" + str(e)[:200]
+    tid = task_create("video_export", {"projectId": pid, "mode": mode, "bg": bg})
+    mlabel = {"green": "绿幕", "solid": "纯色背景", "transparent_mov": "透明"}.get(mode, "烧录")
+    with _export_queue_lock:
+        _export_queue.append(tid)
+        queue_pos = len(_export_queue)
+    task_update(tid, status="queued", progress=0,
+                label=("排队中·第 %d 位" % queue_pos) if queue_pos > 1 else "准备渲染 " + mlabel + " MP4")
+
+    def worker(tid=tid, project=project, mode=mode, bg=bg, mlabel=mlabel):
+        def prog(pct, label):
+            task_update(tid, progress=pct, label=label)
+        try:
+            _export_sem.acquire()
+            with _export_queue_lock:
+                if tid in _export_queue:
+                    _export_queue.remove(tid)
+            t = task_get(tid) or {}
+            if t.get("status") == "cancelled":
+                return
+            task_update(tid, status="running", label="开始渲染 " + mlabel + " MP4")
+            res = render_video_core(project, mode, prog, bg=bg)
+            task_update(tid, status="done", progress=100, label="渲染完成", result=res)
+        except Exception as e:
+            task_update(tid, status="error", label="渲染失败", error=str(e)[:400])
+        finally:
+            _export_sem.release()
+    threading.Thread(target=worker, daemon=True).start()
+    return tid, ""
+
+
+# ---------- 数据备份与恢复（工业级可恢复性）----------
+BACKUP_SCOPES = {
+    "projects": ["projects", "versions", "templates", "tasks", "live"],
+    "full": ["projects", "versions", "templates", "tasks", "live", "media", "exports"],
+}
+DATA_DIRS = {
+    "projects": PROJECTS_DIR, "versions": VERSIONS_DIR, "templates": TEMPLATES_DIR,
+    "tasks": TASKS_DIR, "live": LIVE_DIR, "media": MEDIA_DIR, "exports": EXPORT_DIR,
+}
+
+
+def backup_create(scope="projects"):
+    scope = scope if scope in BACKUP_SCOPES else "projects"
+    stamp = time.strftime("%Y%m%d-%H%M%S")
+    name = "absub-%s-%s-%s.zip" % (scope, stamp, uuid.uuid4().hex[:6])
+    path = os.path.join(BACKUP_DIR, name)
+    tmp = path + ".tmp"
+    with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as z:
+        for key in BACKUP_SCOPES[scope]:
+            base = DATA_DIRS[key]
+            if not os.path.isdir(base):
+                continue
+            for root, _dirs, files in os.walk(base):
+                for fn in files:
+                    full = os.path.join(root, fn)
+                    rel = os.path.relpath(full, base).replace("\\", "/")
+                    try:
+                        z.write(full, key + "/" + rel)
+                    except OSError:
+                        continue
+        z.writestr("manifest.json", json.dumps({
+            "generator": "AbuSubtitle Station", "scope": scope,
+            "createdAt": int(time.time() * 1000), "schemaVersion": SCHEMA_VERSION,
+            "dirs": BACKUP_SCOPES[scope],
+        }, ensure_ascii=False, indent=2))
+    os.replace(tmp, path)
+    return {"ok": True, "file": name, "scope": scope,
+            "size": os.path.getsize(path), "url": "/api/backup/download?file=" + name}
+
+
+def backup_list():
+    out = []
+    for fn in os.listdir(BACKUP_DIR):
+        if not fn.endswith(".zip"):
+            continue
+        p = os.path.join(BACKUP_DIR, fn)
+        try:
+            out.append({"file": fn, "size": os.path.getsize(p),
+                        "createdAt": int(os.path.getmtime(p) * 1000)})
+        except OSError:
+            continue
+    out.sort(key=lambda x: x["createdAt"], reverse=True)
+    return out[:30]
+
+
+def backup_restore(filename, confirm=False):
+    """从备份合并恢复（不删除备份里没有的文件）。恢复前自动再留一份前置备份。"""
+    if confirm is not True:
+        return {"ok": False, "error": "恢复会覆盖同名工程，请显式确认"}
+    name = re.sub(r"[^A-Za-z0-9._-]", "", str(filename or ""))[:140]
+    src = os.path.join(BACKUP_DIR, name) if name else None
+    if not src or not os.path.isfile(src):
+        return {"ok": False, "error": "backup not found"}
+    pre = backup_create("projects")
+    staging = os.path.join(TMP_DIR, "restore-" + uuid.uuid4().hex[:10])
+    restored = []
+    try:
+        with zipfile.ZipFile(src, "r") as z:
+            for info in z.infolist():
+                rel = info.filename.replace("\\", "/")
+                if rel.startswith("manifest.json") or rel == "manifest.json":
+                    continue
+                if rel.startswith("/") or ".." in rel.split("/"):
+                    return {"ok": False, "error": "备份包含非法路径，已拒绝恢复"}
+                parts = rel.split("/")
+                if len(parts) < 2 or parts[0] not in DATA_DIRS:
+                    continue
+                target_dir = DATA_DIRS[parts[0]]
+                if not info.is_dir():
+                    out = os.path.join(staging, rel)
+                    os.makedirs(os.path.dirname(out), exist_ok=True)
+                    with z.open(info) as rf, open(out, "wb") as wf:
+                        shutil.copyfileobj(rf, wf)
+                    dest = os.path.join(target_dir, *parts[1:])
+                    os.makedirs(os.path.dirname(dest), exist_ok=True)
+                    tmpd = dest + ".restore.tmp"
+                    shutil.copyfile(out, tmpd)
+                    os.replace(tmpd, dest)
+                    restored.append(rel)
+        return {"ok": True, "restored": len(restored), "files": restored[:200],
+                "preBackup": pre.get("file")}
+    except zipfile.BadZipFile:
+        return {"ok": False, "error": "备份文件损坏"}
+    finally:
+        shutil.rmtree(staging, ignore_errors=True)
+
+
+def diagnostics():
+    """工业级自检：把影响交付的因素集中返回，帮助菜单一屏可见。"""
+    device, detail = detect_device()
+    ff = find_ffmpeg()
+    try:
+        du = shutil.disk_usage(ROOT)
+        disk = {"total": du.total, "free": du.free, "usedPercent": round(du.used / du.total * 100, 1)}
+    except Exception:
+        disk = {}
+    react_index = os.path.isfile(os.path.join(ROOT, "dist", "index.html"))
+    return {
+        "ok": True, "service": "AbuSubtitleStation", "build": BUILD,
+        "schemaVersion": SCHEMA_VERSION,
+        "python": sys.version.split()[0], "platform": sys.platform,
+        "gpu": device, "gpuDetail": detail,
+        "engine": _engine_state["status"], "engineMode": _engine_state["mode"],
+        "ffmpeg": ff, "ffmpegReady": bool(ff),
+        "models": available_models(), "activeModel": _active_model,
+        "bundledFonts": len(BUNDLED_FONT_FILES),
+        "frontendBuilt": react_index,
+        "tasks": task_summary(),
+        "storage": storage_stats(),
+        "engines": {"subtitleFormats": len(format_engine.EXPORTERS), "qc": "backend"},
+        "checks": {
+            "ffmpeg": bool(ff), "frontend": react_index,
+            "models": len(available_models()) > 0,
+            "fonts": len(BUNDLED_FONT_FILES) >= 6,
+        },
+    }
 
 
 # ---------- 存储管理（磁盘膨胀防护）----------
@@ -815,78 +1037,20 @@ def get_version(pid, v):
 
 # ---------- 批量导出：把工程按所有字幕格式打包成 zip ----------
 def build_batch_zip(project):
-    """在 Python 侧实现主流字幕格式，打包成 zip。返回 zip 路径。"""
-    # 交付格式只导出已打点行；未打点（start/end 为空）的文本行不写入 0 时刻垃圾行。
-    # 工程文件 .project.json 仍用原始 project，保留未打点行与时间留空语义。
-    def _punched(s):
-        a, b = s.get("start"), s.get("end")
-        try:
-            return a is not None and b is not None and float(b) > float(a)
-        except (TypeError, ValueError):
-            return False
-    subs = [s for s in (project.get("subtitles") or []) if _punched(s)]
+    """批量打包：全部格式统一由 backend/format_engine.py 渲染，杜绝两套实现漂移。
+
+    交付格式只导出已打点行；工程文件保留未打点行与时间留空语义。
+    """
+    files = format_engine.render_all(project)
     name = re.sub(r"[^\w\u4e00-\u9fff-]", "_", str(project.get("name") or "subtitle"))[:60]
-    st = project.get("style") or {}
-
-    def t2s(t):
-        t = max(0.0, float(t or 0)); ms = int(round((t % 1) * 1000)); s = int(t)
-        if ms == 1000: ms = 0; s += 1
-        return "%02d:%02d:%02d,%03d" % (s // 3600, (s % 3600) // 60, s % 60, ms)
-
-    def esc(x):
-        return str(x or "").replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
-
-    # SRT
-    srt = []
-    for i, s in enumerate(subs):
-        srt += [str(i + 1), t2s(s.get("start")) + " --> " + t2s(s.get("end")), str(s.get("text") or ""), ""]
-    # 双语 SRT
-    bi = []
-    for i, s in enumerate(subs):
-        block = [str(i + 1), t2s(s.get("start")) + " --> " + t2s(s.get("end")), str(s.get("text") or "")]
-        if s.get("text2"):
-            block.append(str(s.get("text2")))
-        bi += block + [""]
-    # 词级 JSON
-    words_doc = {
-        "format": "abusub.words", "version": 1, "generator": "AbuSubtitle Station",
-        "meta": {"name": project.get("name"), "fps": (project.get("settings") or {}).get("fps", 30),
-                 "duration": project.get("duration", 0)},
-        "lines": [{"id": s.get("id"), "start": s.get("start"), "end": s.get("end"),
-                   "words": [{"text": w.get("text"), "start": w.get("start"), "end": w.get("end")}
-                             for w in (s.get("syllables") or [{"text": s.get("text"), "start": s.get("start"), "end": s.get("end")}])]}
-                  for s in subs]
-    }
-    # ASS（简化卡拉OK）：PlayRes 跟随工程画布，字号按短边 1080 缩放
-    # 字体跟随工程设置并规范化，与主导出 build_ass 行为一致（不再硬编码 Microsoft YaHei）
-    _cw, _ch = project_canvas(project)
-    _sc = min(_cw, _ch) / 1080.0
-    _batch_font = normalize_font(st.get("fontFamily"))
-    _batch_bold = -1 if str(st.get("fontWeight", "bold")) in ("bold", "700", "-1") else 0
-    ass_head = ("[Script Info]\nScriptType: v4.00+\nPlayResX: %d\nPlayResY: %d\n\n" % (_cw, _ch) +
-                "[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, BorderStyle, Outline, Alignment, MarginV\n"
-                "Style: Default,%s,%d,&H00FFFFFF,&H000000FF,&H00000000,&H80000000,%d,1,%d,2,60\n\n"
-                "[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
-                % (_batch_font, int(round((int(st.get("fontSize") or 54)) * _sc)), _batch_bold, int(round(3 * _sc))))
-    ass_lines = []
-    for s in subs:
-        def at(t):
-            t = max(0.0, float(t or 0)); return "%d:%02d:%05.2f" % (int(t // 3600), int((t % 3600) // 60), t % 60)
-        ass_lines.append("Dialogue: 0,%s,%s,Default,,0,0,0,,%s\n" % (at(s.get("start")), at(s.get("end")), str(s.get("text") or "").replace("\n", "\\N")))
-    files = {
-        name + ".srt": "\n".join(srt),
-        name + "_双语.srt": "\n".join(bi),
-        name + ".words.json": json.dumps(words_doc, ensure_ascii=False, indent=2),
-        name + ".ass": ass_head + "".join(ass_lines),
-        name + ".project.json": json.dumps(project, ensure_ascii=False, indent=2),
-    }
-    # LRC
-    def lrc_t(t):
-        t = max(0.0, float(t or 0)); return "%02d:%05.2f" % (int(t // 60), t % 60)
-    files[name + ".lrc"] = "\n".join("[%s]%s" % (lrc_t(s.get("start")), str(s.get("text") or "")) for s in subs)
     zpath = os.path.join(EXPORT_DIR, uuid.uuid4().hex + "_batch.zip")
     with zipfile.ZipFile(zpath, "w", zipfile.ZIP_DEFLATED) as z:
-        for fn, content in files.items():
+        for idx, (fn, content, _meta) in enumerate(files):
+            # 兼容旧交付命名：双语 SRT 沿用 _双语.srt，工程文件沿用 .project.json
+            if fn.endswith(".srt") and idx == 0:
+                fn = name + "_双语.srt"
+            elif fn.endswith(".absub.json"):
+                fn = name + ".project.json"
             z.writestr(fn, content)
     return zpath
 
@@ -1662,6 +1826,9 @@ def build_ass(project, green=False):
 
 
 # ---------- 视频渲染核心（供同步与异步任务复用）----------
+# 后端格式引擎的 ASS 导出复用 build_ass，保证字幕导出与视频烧录走同一套时间语义。
+format_engine.ASS_RENDERER = build_ass
+
 TRANSPARENT_MODES = ("transparent_mov",)
 
 # 纯色背景 MP4：预览底色 black/green/red -> ffmpeg color 字面量（与前端 previewBgColors 一致）
@@ -2603,6 +2770,25 @@ class Handler(BaseHTTPRequestHandler):
                         "gpu": device, "gpuDetail": detail,
                         "engine": _engine_state["status"], "engineMode": _engine_state["mode"]})
             return
+        if path == "/api/diagnostics":
+            self._json(diagnostics())
+            return
+        if path == "/api/formats":
+            self._json({"ok": True, "formats": [
+                {"key": k, "name": v["name"], "ext": v["ext"], "mime": v["mime"]}
+                for k, v in format_engine.EXPORTERS.items()]})
+            return
+        if path == "/api/backup/list":
+            self._json({"ok": True, "backups": backup_list()})
+            return
+        if path == "/api/backup/download":
+            name = re.sub(r"[^A-Za-z0-9._-]", "", qs.get("file", [""])[0])[:140]
+            full = os.path.join(BACKUP_DIR, name) if name else None
+            if not full or not os.path.isfile(full):
+                self._err(404, "backup not found")
+                return
+            self._send_file(full, False, content_type="application/zip")
+            return
         if path == "/api/storage/stats":
             self._json({"ok": True, "dirs": storage_stats()})
             return
@@ -2732,6 +2918,108 @@ class Handler(BaseHTTPRequestHandler):
                 self._json({"ok": True, "scope": "exports", "removed": removed, "bytes": freed})
                 return
             self._err(400, "scope 只能是 tmp 或 exports"); return
+
+        if path == "/api/export/subtitle":
+            raw = self._body()
+            try:
+                body = json.loads(raw.decode("utf-8")) if raw else {}
+            except Exception:
+                self._err(400, "bad json"); return
+            proj = body.get("project")
+            if not isinstance(proj, dict):
+                pp = project_path(str(body.get("projectId") or ""))
+                if not pp or not os.path.isfile(pp):
+                    self._err(404, "project not found"); return
+                try:
+                    proj = load_project_file(pp)
+                except Exception as e:
+                    self._err(500, "读取工程失败：" + str(e)[:200]); return
+            try:
+                text, meta = format_engine.render(proj, body.get("format") or "srt")
+                base = re.sub(r'[\\/:*?"<>|\r\n\t]+', "_", str(proj.get("name") or "字幕工程"))[:60]
+                self._json({"ok": True, "text": text, **meta,
+                            "downloadName": base + "." + meta["ext"]})
+            except Exception as e:
+                self._err(400, "字幕渲染失败：" + str(e)[:300])
+            return
+
+        if path == "/api/qc/check":
+            raw = self._body()
+            try:
+                body = json.loads(raw.decode("utf-8")) if raw else {}
+            except Exception:
+                self._err(400, "bad json"); return
+            proj = body.get("project")
+            if not isinstance(proj, dict):
+                pp = project_path(str(body.get("projectId") or ""))
+                if not pp or not os.path.isfile(pp):
+                    self._err(404, "project not found"); return
+                try:
+                    proj = load_project_file(pp)
+                except Exception as e:
+                    self._err(500, "读取工程失败：" + str(e)[:200]); return
+            try:
+                result = qc_engine.check(proj, body.get("rules") or None)
+                self._json({"ok": True, "result": result,
+                            "report": qc_engine.report_text(result, proj)})
+            except Exception as e:
+                self._err(400, "QC 检查失败：" + str(e)[:300])
+            return
+
+        if path == "/api/backup/create":
+            raw = self._body()
+            try:
+                body = json.loads(raw.decode("utf-8")) if raw else {}
+            except Exception:
+                self._err(400, "bad json"); return
+            try:
+                self._json(backup_create(body.get("scope") or "projects"))
+            except Exception as e:
+                self._err(500, "备份失败：" + str(e)[:300])
+            return
+
+        if path == "/api/backup/restore":
+            raw = self._body()
+            try:
+                body = json.loads(raw.decode("utf-8")) if raw else {}
+            except Exception:
+                self._err(400, "bad json"); return
+            r = backup_restore(body.get("file") or "", body.get("confirm") is True)
+            self._json(r if r.get("ok") else dict(r, ok=False))
+            return
+
+        if path == "/api/task/retry":
+            raw = self._body()
+            try:
+                body = json.loads(raw.decode("utf-8")) if raw else {}
+            except Exception:
+                self._err(400, "bad json"); return
+            ok, t, why = task_retryable(body.get("id") or "")
+            if not ok:
+                self._err(400, why or "任务不可重试"); return
+            payload = t.get("payload") or {}
+            tid, err = start_export_task(payload.get("projectId") or "",
+                                         payload.get("mode") or "burn", payload.get("bg") or "")
+            if not tid:
+                self._err(404, err); return
+            old = _task_path(body.get("id") or "")
+            try:
+                if old and os.path.isfile(old):
+                    os.remove(old)
+            except OSError:
+                pass
+            self._json({"ok": True, "taskId": tid, "retriedFrom": t.get("id")})
+            return
+
+        if path == "/api/task/cancel":
+            raw = self._body()
+            try:
+                body = json.loads(raw.decode("utf-8")) if raw else {}
+            except Exception:
+                self._err(400, "bad json"); return
+            r = task_cancel(body.get("id") or "")
+            self._json(r if r.get("ok") else dict(r, ok=False))
+            return
 
         if path == "/api/templates":
             raw = self._body()
@@ -2889,38 +3177,10 @@ class Handler(BaseHTTPRequestHandler):
                 body = json.loads((raw or b"{}").decode("utf-8"))
             except Exception as e:
                 self._err(400, "bad json: " + str(e)); return
-            pid = body.get("projectId") or ""
-            mode = body.get("mode") or "burn"
-            bg = body.get("bg") or ""
-            pp = project_path(pid)
-            if not pp or not os.path.isfile(pp):
-                self._err(404, "project not found"); return
-            project = load_project_file(pp)
-            tid = task_create("video_export", {"projectId": pid, "mode": mode})
-            _mlabel = {"green": "绿幕", "solid": "纯色背景", "transparent_mov": "透明"}.get(mode, "烧录")
-            # 先入队并显示排队位置；worker 拿到信号量后才转 running
-            with _export_queue_lock:
-                _export_queue.append(tid)
-                queue_pos = len(_export_queue)
-            task_update(tid, status="queued", progress=0,
-                        label=("排队中·第 %d 位" % queue_pos) if queue_pos > 1 else "准备渲染 " + _mlabel + " MP4")
-
-            def worker(tid=tid, project=project, mode=mode, bg=bg):
-                def prog(pct, label):
-                    task_update(tid, progress=pct, label=label)
-                try:
-                    _export_sem.acquire()  # 限流：最多 MAX_CONCURRENT_EXPORTS 个渲染并发
-                    with _export_queue_lock:
-                        if tid in _export_queue:
-                            _export_queue.remove(tid)
-                    task_update(tid, status="running", label="开始渲染 " + _mlabel + " MP4")
-                    res = render_video_core(project, mode, prog, bg=bg)
-                    task_update(tid, status="done", progress=100, label="渲染完成", result=res)
-                except Exception as e:
-                    task_update(tid, status="error", label="渲染失败", error=str(e)[:400])
-                finally:
-                    _export_sem.release()  # 无论成败都释放槽位，避免后续任务永久排队
-            threading.Thread(target=worker, daemon=True).start()
+            tid, err = start_export_task(body.get("projectId") or "",
+                                         body.get("mode") or "burn", body.get("bg") or "")
+            if not tid:
+                self._err(404, err); return
             self._json({"ok": True, "taskId": tid})
             return
         if path == "/api/project/version/restore":

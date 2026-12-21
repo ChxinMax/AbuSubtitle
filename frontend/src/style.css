@@ -1606,3 +1606,56 @@ body.abusub-resizing-h,body.abusub-resizing-h *{cursor:row-resize!important;user
 .storage-label{font-size:12px;color:var(--muted-foreground)}
 .storage-val{font-size:19px;font-weight:600;color:var(--foreground)}
 .storage-files{font-size:11px;color:var(--muted-foreground)}
+
+/* 审阅协作：进度 / 工具栏 / 批注线程 */
+.review-progress{
+  position:relative;height:18px;border-radius:9px;overflow:hidden;
+  background:var(--border);margin:4px 0 12px
+}
+.review-progress i{
+  position:absolute;left:0;top:0;bottom:0;
+  background:linear-gradient(90deg,#2f9e6f,#35d99a);transition:width .3s
+}
+.review-progress span{
+  position:relative;z-index:1;display:block;text-align:center;
+  font-size:11px;line-height:18px;color:#fff;font-weight:600
+}
+.review-toolbar{
+  display:flex;flex-wrap:wrap;align-items:center;gap:10px;
+  padding:10px 0 14px;border-bottom:1px solid var(--border);margin-bottom:12px
+}
+.review-toolbar label{
+  display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--muted-foreground)
+}
+.mini-input{
+  background:var(--card);border:1px solid var(--border);border-radius:5px;
+  color:var(--foreground);padding:5px 8px;font-size:12px;min-width:120px
+}
+.review-by{font-size:11px;color:var(--muted-foreground);margin-left:6px}
+.review-comment.resolved{opacity:.62}
+.review-comment-head{display:flex;align-items:flex-start;gap:8px;flex-wrap:wrap}
+.review-comment-actions{margin-left:auto;display:inline-flex;gap:8px}
+.review-comment-actions button{
+  border:0;background:transparent;color:var(--accent);font-size:11px;cursor:pointer;padding:0
+}
+.review-reply{
+  margin:6px 0 0 18px;padding-left:10px;border-left:2px solid var(--border);
+  font-size:12px;color:var(--muted-foreground)
+}
+
+/* 任务中心 / 数据备份 */
+.task-list,.backup-list{display:flex;flex-direction:column;gap:6px}
+.task-row,.backup-row{
+  display:flex;align-items:center;gap:12px;flex-wrap:wrap;
+  padding:8px 10px;border:1px solid var(--border);border-radius:6px;background:var(--card);font-size:12px
+}
+.task-id{font-family:ui-monospace,monospace;color:var(--muted-foreground)}
+.task-label{flex:1;min-width:180px}
+.task-status{padding:2px 8px;border-radius:10px;background:var(--border);font-size:11px}
+.task-status.queued{background:rgba(245,178,41,.18);color:#f5b229}
+.task-status.running{background:rgba(53,201,255,.18);color:#35c9ff}
+.task-status.done{background:rgba(53,217,154,.18);color:#35d99a}
+.task-status.error,.task-status.interrupted{background:rgba(230,80,80,.18);color:#ef6b6b}
+.backup-row a{color:var(--accent);font-size:12px}
+.ok-text{color:#35d99a}
+.err-text{color:#ef6b6b}

@@ -7,6 +7,8 @@
 主入口是 React 版：启动工作站.bat -> http://localhost:18764/ 。日常使用走主入口。
 
 维护提示：
+- 主工作站的 22 种字幕格式导出与 QC 已迁到 backend/format_engine.py 与 backend/qc_engine.py，由 /api/export/subtitle、/api/qc/check 提供。
+- js/formats.js 与 js/qc.js 现在只作为后端不可用时的离线降级兜底；不要再往这两个文件里加主链路新功能。
 - 修改这里的文件前，先确认不是在主入口已有对应功能；新功能一律加到 frontend/src/ 与 backend/server.py。
 - 不要删除本目录或上述 html —— 会切断 OBS 直播叠加与降级路径。
 - 服务端静态白名单 STATIC_DIRS 包含本目录，改动文件路径需同步检查该白名单。

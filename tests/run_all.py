@@ -18,6 +18,10 @@ TESTS = [
     ("字体映射前后端对拍", os.path.join(HERE, "parity", "test_fonts.py")),
     ("工程数据迁移", os.path.join(HERE, "parity", "test_migration.py")),
     ("导出并发限流", os.path.join(HERE, "parity", "test_concurrency.py")),
+    ("后端字幕格式引擎", os.path.join(HERE, "parity", "test_format_engine.py")),
+    ("后端 QC 引擎", os.path.join(HERE, "parity", "test_qc_engine.py")),
+    ("数据备份与恢复", os.path.join(HERE, "parity", "test_backup.py")),
+    ("任务取消与重试", os.path.join(HERE, "parity", "test_task_ops.py")),
 ]
 
 

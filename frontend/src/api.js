@@ -17,6 +17,8 @@ export const api = {
   fonts: () => req('/api/fonts').then(r => r.fonts || []),
   fontsFull: () => req('/api/fonts').then(r => ({ fonts: r.fonts || [], bundled: r.bundled || [], aliases: r.aliases || null, labels: r.labels || null })),
   logs: (lines = 300) => req('/api/logs?lines=' + Number(lines)).then(r => ({ file: r.file || '', lines: r.lines || [] })),
+  diagnostics: () => req('/api/diagnostics'),
+  formats: () => req('/api/formats').then(r => r.formats || []),
   // 识别模型管理 / 热词 / 后处理纠错
   asrModels: () => req('/api/asr/models').then(r => ({ models: r.models || [], state: r.state || {} })),
   setModel: (model) => req('/api/asr/model', {
@@ -83,6 +85,34 @@ export const api = {
     body: JSON.stringify({ projectId, mode, bg })
   }).then(r => r.taskId),
   taskStatus: (id) => req('/api/task/status?id=' + encodeURIComponent(id)).then(r => r.task),
+  taskList: () => req('/api/task/list').then(r => r.tasks || []),
+  taskRetry: (id) => req('/api/task/retry', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id })
+  }).then(r => r.taskId),
+  taskCancel: (id) => req('/api/task/cancel', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id })
+  }),
+
+  // 后端字幕格式 / QC 引擎（主工作站单一真源；window.ABS 仅作离线降级兜底）
+  exportSubtitle: (project, format) => req('/api/export/subtitle', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ project, format })
+  }),
+  qcCheck: (project, rules) => req('/api/qc/check', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ project, rules: rules || null })
+  }).then(r => ({ result: r.result, report: r.report || '' })),
+
+  // 数据备份与恢复
+  backups: () => req('/api/backup/list').then(r => r.backups || []),
+  createBackup: (scope = 'projects') => req('/api/backup/create', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ scope })
+  }),
+  restoreBackup: (file) => req('/api/backup/restore', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ file, confirm: true })
+  }),
+  backupUrl: (file) => '/api/backup/download?file=' + encodeURIComponent(file),
 
   // 存储管理：查看各数据目录占用；清理 tmp 中间文件（成片需显式逐个确认，见下）
   storageStats: () => req('/api/storage/stats').then(r => r.dirs),

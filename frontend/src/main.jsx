@@ -678,11 +678,12 @@ function StudioFrame({ project, dirty, mode, onModeChange, go, health, left, rig
     if (onRename) await onRename(name);
   };
   const [openMenu, setOpenMenu] = useState(null);   // 当前展开的顶级菜单 label
-  const [helpView, setHelpView] = useState(null);   // 帮助弹窗：about / log / version
+  const [helpView, setHelpView] = useState(null);   // 帮助弹窗：about / log / version / diagnostics
   const [logText, setLogText] = useState('');
   const [logFile, setLogFile] = useState('');
   const [logLoading, setLogLoading] = useState(false);
   const [versionInfo, setVersionInfo] = useState(null);
+  const [diagInfo, setDiagInfo] = useState(null);
   const menuRef = useRef(null);
   const modeRef = useRef(null);   // 模式切换下拉容器（独立于菜单 nav，需一起判定"点击内部"）
   const canvasRef = useRef(null); // 画布规格下拉容器
@@ -711,6 +712,10 @@ function StudioFrame({ project, dirty, mode, onModeChange, go, health, left, rig
         .then(([h, c]) => setVersionInfo({ ...h, ...c }))
         .catch(e => setVersionInfo({ error: e.message }));
     }
+    if (kind === 'diagnostics') {
+      setDiagInfo(null);
+      api.diagnostics().then(setDiagInfo).catch(e => setDiagInfo({ error: e.message }));
+    }
   };
   // 菜单项：[label, action, opts]；action '-' 为分隔线，其余走 runAction
   const runAction = (action, opts = {}) => {
@@ -719,6 +724,7 @@ function StudioFrame({ project, dirty, mode, onModeChange, go, health, left, rig
       case 'help:about': openHelp('about'); break;
       case 'help:log': openHelp('log'); break;
       case 'help:version': openHelp('version'); break;
+      case 'help:diagnostics': openHelp('diagnostics'); break;
       case 'new': createProject('未命名工程'); break;
       case 'save': if (onSave) onSave(); break;
       case 'saveas': if (onSaveAs) onSaveAs(); break;
@@ -807,6 +813,7 @@ function StudioFrame({ project, dirty, mode, onModeChange, go, health, left, rig
       ['键盘快捷键', 'act:shortcuts'],
       ['AbuSubtitle帮助', 'help:about'],
       ['显示日志文件', 'help:log'],
+      ['系统诊断', 'help:diagnostics'],
       ['版本', 'help:version'],
     ] },
   ];
@@ -891,20 +898,37 @@ function StudioFrame({ project, dirty, mode, onModeChange, go, health, left, rig
     {helpView && <div className="wysiwyg-modal help-modal" onClick={() => setHelpView(null)}>
       <div className="help-modal-box" onClick={e => e.stopPropagation()}>
         <div className="wysiwyg-head">
-          <b>{helpView === 'about' ? 'AbuSubtitle帮助' : helpView === 'log' ? '日志文件' : '版本'}</b>
+          <b>{helpView === 'about' ? 'AbuSubtitle帮助' : helpView === 'log' ? '日志文件' : helpView === 'diagnostics' ? '系统诊断' : '版本'}</b>
           <button onClick={() => setHelpView(null)}>✕</button>
         </div>
         <div className="help-modal-body">
           {helpView === 'about' && <div className="help-about">
-            <p>AbuSubtitle 影视级字幕工作站 v2 · React 前端 + Python 后端 + GPU 推理。工程保存在本机后端，AI 识别走本机 GPU。</p>
+            <p>AbuSubtitle 工业级字幕工作站 v2.1 · React 前端 + Python 后端 + GPU 推理。工程保存在本机后端，AI 识别走本机 GPU。</p>
           </div>}
           {helpView === 'log' && <div className="help-log-wrap">
             <div className="help-log-path">{logFile || '后端日志文件'}</div>
             <pre className="help-log">{logLoading ? '正在读取日志…' : (logText || '暂无日志内容')}</pre>
           </div>}
+          {helpView === 'diagnostics' && <div className="help-version">
+            {diagInfo ? <>
+              <div className="help-version-row"><span>总体状态</span><b className={diagInfo.ok ? 'ok-text' : 'err-text'}>{diagInfo.ok ? '就绪' : '异常'}</b></div>
+              <div className="help-version-row"><span>格式 / QC 引擎</span><b>{diagInfo.engines?.subtitleFormats || 0} 种字幕格式 · {diagInfo.engines?.qc || '—'}</b></div>
+              <div className="help-version-row"><span>ffmpeg</span><b>{diagInfo.ffmpegReady ? '可用' : '未找到'}</b></div>
+              <div className="help-version-row"><span>前端产物</span><b>{diagInfo.frontendBuilt ? '已构建' : '缺失'}</b></div>
+              <div className="help-version-row"><span>内置字体</span><b>{diagInfo.bundledFonts} 个文件</b></div>
+              <div className="help-version-row"><span>GPU / 引擎</span><b>{diagInfo.gpu || 'cpu'} · {diagInfo.engine || '—'}</b></div>
+              <div className="help-version-row"><span>模型</span><b>{diagInfo.activeModel || '—'} · {diagInfo.models?.length || 0} 个可用</b></div>
+              <div className="help-version-row"><span>Schema</span><b>v{diagInfo.schemaVersion || 1}</b></div>
+              <div className="help-version-row"><span>磁盘可用</span><b>{diagInfo.disk?.free != null ? (diagInfo.disk.free / 1073741824).toFixed(1) + ' GB' : '—'}</b></div>
+              <div className="help-version-row"><span>任务队列</span><b>排队 {diagInfo.tasks?.queued || 0} · 运行 {diagInfo.tasks?.running || 0} · 失败 {diagInfo.tasks?.error || 0}</b></div>
+              <div className="hint-block" style={{ marginTop: 10 }}>
+                {diagInfo.ffmpegReady && diagInfo.frontendBuilt ? '关键链路自检通过。若导出异常，请先查看日志文件。' : '存在未就绪项，请按提示检查 ffmpeg 或重建前端产物。'}
+              </div>
+            </> : <div className="studio-empty">{diagInfo?.error ? '读取诊断失败：' + diagInfo.error : '正在运行系统自检…'}</div>}
+          </div>}
           {helpView === 'version' && <div className="help-version">
             {versionInfo ? <>
-              <div className="help-version-row"><span>应用版本</span><b>AbuSubtitle 影视级字幕工作站 v2</b></div>
+              <div className="help-version-row"><span>应用版本</span><b>AbuSubtitle 工业级字幕工作站 v2.1</b></div>
               <div className="help-version-row"><span>服务标识</span><b>{versionInfo.service || 'AbuSubtitleStation'}</b></div>
               <div className="help-version-row"><span>构建号</span><b>{versionInfo.build || '—'}</b></div>
               <div className="help-version-row"><span>推理模式</span><b>{versionInfo.engineMode || versionInfo.asrMode || '—'}</b></div>
@@ -4369,21 +4393,36 @@ function SimplePage({ title, children }) {
   return <div className="page"><div className="page-head"><h2>{title}</h2></div><div className="panel">{children}</div></div>;
 }
 
-/* ============ 质检 QC（帧级时间码 + 规则检查）============ */
+/* ============ 质检 QC（后端引擎单一真源 + window.ABS 离线降级）============ */
 function QCPage() {
-  const { project, go, saveCurrent } = useContext(AppCtx);
+  const { project, go } = useContext(AppCtx);
   const [result, setResult] = useState(null);
   const [report, setReport] = useState('');
   const [rules, setRules] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [engine, setEngine] = useState('');
+  const [err, setErr] = useState('');
   const p = project;
 
-  const run = () => {
+  const tc = (sec) => {
+    const QC = window.ABS?.QC;
+    if (QC?.secToTC) return QC.secToTC(sec, p?.settings?.fps || 30);
+    const s = Math.max(0, Math.floor(Number(sec) || 0));
+    return [Math.floor(s / 3600), Math.floor(s / 60) % 60, s % 60, 0].map(n => String(n).padStart(2, '0')).join(':');
+  };
+
+  const run = async () => {
     if (!p) return;
-    const QC = window.ABS && window.ABS.QC;
-    if (!QC) { alert('QC 引擎未加载'); return; }
-    const r = QC.check(p, rules || undefined);
-    setResult(r);
-    setReport(QC.reportText(r, p));
+    setBusy(true); setErr('');
+    try {
+      const r = await api.qcCheck(p, rules);
+      setResult(r.result); setReport(r.report); setEngine('后端引擎');
+    } catch (e) {
+      const QC = window.ABS && window.ABS.QC;
+      if (!QC) { setErr('QC 引擎不可用：' + e.message); setBusy(false); return; }
+      const r = QC.check(p, rules || undefined);
+      setResult(r); setReport(QC.reportText(r, p)); setEngine('离线降级');
+    } finally { setBusy(false); }
   };
   const downloadReport = () => {
     if (!p || !report) return;
@@ -4403,30 +4442,31 @@ function QCPage() {
     <div className="empty">还没有打开工程。先 <button className="btn mini" onClick={() => go('/projects')}>打开工程库</button>。</div></div>;
 
   const fps = p.settings?.fps || 30;
-  const QC = window.ABS && window.ABS.QC;
+  const info = result?.summary || {};
   return (
     <div className="page">
       <div className="page-head row">
-        <div><h2>质检 QC</h2><p>{p.name} · 帧级时间码 · {QC?.fpsInfo(fps)?.drop ? '丢帧' : '非丢帧'} {QC?.fpsInfo(fps)?.nominal || fps} fps</p></div>
-        <div className="head-actions"><button className="btn primary" onClick={run}>✓ 运行检查</button></div>
+        <div><h2>质检 QC</h2><p>{p.name} · SMPTE 帧级时间码 · {info.dropFrame ? '丢帧' : '非丢帧'} {info.fps || fps} fps{engine ? ' · ' + engine : ''}</p></div>
+        <div className="head-actions"><button className="btn primary" onClick={run} disabled={busy}>{busy ? '检查中…' : '✓ 运行检查'}</button></div>
       </div>
       <div className="panel">
-        <p className="wdesc">按行业标准检查阅读速度（CPM/WPM）、单行字数、最短/最长时长、重叠、帧对齐、安全区与断句。时间码符合 SMPTE 规范。</p>
+        <p className="wdesc">按行业标准检查阅读速度（CPM/WPM）、单行字数、最短/最长时长、重叠、帧对齐、安全区与断句。规则由后端统一执行，离线降级时才使用旧引擎。</p>
+        {err && <div className="alert err">{err}</div>}
         {!result && <div className="hint-block">点击「运行检查」生成报告。</div>}
         {result && <>
           <div className="qc-summary">
-            <span className={'qc-badge ' + (result.summary.errors ? 'err' : result.summary.warnings ? 'warn' : 'ok')}>
-              {result.ok ? '通过' : (result.summary.errors ? '有错误' : '有警告')}
+            <span className={'qc-badge ' + (info.errors ? 'err' : info.warnings ? 'warn' : 'ok')}>
+              {result.ok ? '通过' : (info.errors ? '有错误' : '有警告')}
             </span>
-            <span>{result.summary.lines} 行 · 错误 {result.summary.errors} · 警告 {result.summary.warnings} · 提示 {result.summary.infos}</span>
-            <span>时长 {result.summary.durationTC}</span>
+            <span>{info.lines} 行 · 错误 {info.errors} · 警告 {info.warnings} · 提示 {info.infos}</span>
+            <span>时长 {info.durationTC}</span>
           </div>
           {result.issues.length === 0
             ? <div className="alert ok">未发现问题，质量检查通过。</div>
             : <div className="qc-list">
                 {result.issues.map((x, i) => (
                   <div key={i} className={'qc-row ' + x.level} onClick={() => jumpTo(x)}>
-                    <span className="qc-tc">{QC.secToTC(x.time, fps)}</span>
+                    <span className="qc-tc">{x.timecode || tc(x.time)}</span>
                     <span className={'qc-level ' + x.level}>{x.level === 'error' ? '错误' : x.level === 'warn' ? '警告' : '提示'}</span>
                     <span className="qc-msg">{x.message}</span>
                     {x.lineId && <span className="qc-jump">定位 →</span>}
@@ -4517,46 +4557,132 @@ function BilingualPage() {
   );
 }
 
-/* ============ 审阅批注 ============ */
+/* ============ 审阅协作（筛选 / 批量 / 批注线程 / 报告）============ */
 function ReviewPage() {
-  const { project, go, saveCurrent } = useContext(AppCtx);
+  const { project, go, setProject } = useContext(AppCtx);
   const [subs, setSubs] = useState([]);
+  const [filter, setFilter] = useState('all');
+  const [q, setQ] = useState('');
+  const [reviewer, setReviewer] = useState(() => localStorage.getItem('abusub.reviewer') || '审阅者');
   const [msg, setMsg] = useState('');
+  const [busy, setBusy] = useState(false);
   const p = project;
 
   useEffect(() => {
-    if (p) setSubs((p.subtitles || []).map(s => ({ ...s, comments: s.comments || [], review: s.review || { status: 'pending' } })));
+    if (!p) return;
+    setSubs((p.subtitles || []).map(s => ({
+      ...s,
+      comments: (s.comments || []).map(c => ({ ...c, resolved: !!c.resolved, replies: c.replies || [] })),
+      review: s.review || { status: 'pending' }
+    })));
+    if (p.review?.reviewer) setReviewer(p.review.reviewer);
   }, [p && p.id]);
 
   if (!p) return <div className="page"><div className="page-head"><h2>审阅批注</h2></div>
     <div className="empty">还没有打开工程。先 <button className="btn mini" onClick={() => go('/projects')}>打开工程库</button>。</div></div>;
 
+  const updateSub = (id, fn) => setSubs(ss => ss.map(s => s.id === id ? fn(s) : s));
+  const setStatus = (id, status) => updateSub(id, s => ({
+    ...s, review: { ...(s.review || {}), status, by: reviewer, at: Date.now() }
+  }));
   const addComment = (id) => {
     const text = window.prompt('输入批注：');
     if (!text) return;
-    setSubs(ss => ss.map(s => s.id === id ? { ...s, comments: [...s.comments, { author: '审阅者', text, at: Date.now() }] } : s));
+    updateSub(id, s => ({ ...s, comments: [...(s.comments || []), {
+      author: reviewer, text, at: Date.now(), resolved: false, replies: []
+    }] }));
   };
-  const setStatus = (id, status) => setSubs(ss => ss.map(s => s.id === id ? { ...s, review: { ...s.review, status, at: Date.now() } } : s));
-  const save = async () => {
-    try { await api.saveProject({ ...p, subtitles: subs }); setMsg('审阅状态已保存'); }
-    catch (e) { setMsg('保存失败：' + e.message); }
+  const replyComment = (id, j) => {
+    const text = window.prompt('回复这条批注：');
+    if (!text) return;
+    updateSub(id, s => ({ ...s, comments: s.comments.map((c, i) => i === j
+      ? { ...c, replies: [...(c.replies || []), { author: reviewer, text, at: Date.now() }] } : c) }));
   };
+  const toggleResolve = (id, j) => updateSub(id, s => ({ ...s, comments: s.comments.map((c, i) =>
+    i === j ? { ...c, resolved: !c.resolved } : c) }));
+  const batch = (status) => {
+    if (!visible.length) return;
+    if (!window.confirm('将当前列表中的 ' + visible.length + ' 行标记为「' + (status === 'approved' ? '通过' : '退回') + '」？')) return;
+    const ids = new Set(visible.map(s => s.id));
+    setSubs(ss => ss.map(s => ids.has(s.id)
+      ? { ...s, review: { ...(s.review || {}), status, by: reviewer, at: Date.now() } } : s));
+  };
+
   const counts = {
     approved: subs.filter(s => s.review.status === 'approved').length,
     rejected: subs.filter(s => s.review.status === 'rejected').length,
     pending: subs.filter(s => s.review.status === 'pending').length
   };
+  const progress = subs.length ? Math.round(counts.approved / subs.length * 100) : 0;
+  const visible = subs.filter(s => (filter === 'all' || s.review.status === filter)
+    && (!q || String(s.text || '').includes(q) || String(s.text2 || '').includes(q)));
+  const unresolved = subs.reduce((n, s) => n + (s.comments || []).filter(c => !c.resolved).length, 0);
+
+  const save = async () => {
+    setBusy(true); setMsg('');
+    try {
+      localStorage.setItem('abusub.reviewer', reviewer);
+      const next = {
+        ...p, subtitles: subs,
+        review: { ...(p.review || {}), reviewer, round: (p.review?.round || 0) + 1, updatedAt: Date.now() }
+      };
+      await api.saveProject(next);
+      setProject(next);
+      setMsg('审阅状态已保存（第 ' + next.review.round + ' 轮）');
+    } catch (e) { setMsg('保存失败：' + e.message); }
+    finally { setBusy(false); }
+  };
+  const reportText = () => {
+    const lines = [
+      '字幕审阅报告', '工程：' + (p.name || '未命名'), '审阅人：' + reviewer,
+      '第 ' + (p.review?.round || 1) + ' 轮 · 通过 ' + counts.approved + ' / 待审 ' + counts.pending
+        + ' / 退回 ' + counts.rejected + ' · 未解决批注 ' + unresolved,
+      '----------------------------------------'
+    ];
+    subs.forEach((s, i) => {
+      lines.push((i + 1) + '. [' + (s.review.status === 'approved' ? '通过' : s.review.status === 'rejected' ? '退回' : '待审') + '] '
+        + fmt(s.start) + ' → ' + fmt(s.end) + '  ' + (s.text || ''));
+      (s.comments || []).forEach(c => {
+        lines.push('   · ' + (c.author || '审阅者') + '：' + c.text + (c.resolved ? '（已解决）' : ''));
+        (c.replies || []).forEach(r => lines.push('     ↳ ' + (r.author || '审阅者') + '：' + r.text));
+      });
+    });
+    return lines.join('\n');
+  };
+  const downloadReport = () => {
+    const blob = new Blob([reportText()], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = (p.name || 'subtitle') + '-审阅报告.txt'; a.click();
+    URL.revokeObjectURL(url);
+  };
 
   return (
     <div className="page">
       <div className="page-head row">
-        <div><h2>审阅批注</h2><p>逐行审阅并留批注 · 通过 {counts.approved} / 待审 {counts.pending} / 退回 {counts.rejected}</p></div>
-        <div className="head-actions"><button className="btn primary" onClick={save}>保存审阅</button></div>
+        <div><h2>审阅批注</h2><p>通过 {counts.approved} / 待审 {counts.pending} / 退回 {counts.rejected} · 未解决批注 {unresolved}</p></div>
+        <div className="head-actions">
+          <button className="btn" onClick={downloadReport}>⇩ 审阅报告</button>
+          <button className="btn primary" onClick={save} disabled={busy}>{busy ? '保存中…' : '保存审阅'}</button>
+        </div>
       </div>
       <div className="panel">
         {msg && <div className="alert ok">{msg}</div>}
+        <div className="review-progress"><i style={{ width: progress + '%' }} /><span>{progress}% 已通过</span></div>
+        <div className="review-toolbar">
+          <label>审阅人 <input className="mini-input" value={reviewer} onChange={e => setReviewer(e.target.value)} /></label>
+          <label>筛选 <select value={filter} onChange={e => setFilter(e.target.value)}>
+            <option value="all">全部 {subs.length}</option>
+            <option value="pending">待审 {counts.pending}</option>
+            <option value="approved">通过 {counts.approved}</option>
+            <option value="rejected">退回 {counts.rejected}</option>
+          </select></label>
+          <label>搜索 <input className="mini-input" value={q} onChange={e => setQ(e.target.value)} placeholder="文本 / 译文" /></label>
+          <button className="btn mini" onClick={() => batch('approved')}>批量通过</button>
+          <button className="btn mini" onClick={() => batch('rejected')}>批量退回</button>
+        </div>
         <div className="review-list">
-          {subs.map((s, i) => (
+          {visible.map((s, i) => (
             <div key={s.id} className="review-row">
               <div className="review-main">
                 <span className="sub-time">{fmt(s.start)} → {fmt(s.end)}</span>
@@ -4564,17 +4690,27 @@ function ReviewPage() {
                 <span className={'review-status ' + s.review.status}>
                   {s.review.status === 'approved' ? '通过' : s.review.status === 'rejected' ? '退回' : '待审'}
                 </span>
+                {s.review?.by && <span className="review-by">{s.review.by}</span>}
               </div>
               <div className="review-tools">
                 <button className="btn mini" onClick={() => setStatus(s.id, 'approved')}>✓ 通过</button>
                 <button className="btn mini" onClick={() => setStatus(s.id, 'rejected')}>✗ 退回</button>
                 <button className="btn mini" onClick={() => addComment(s.id)}>＋ 批注</button>
               </div>
-              {!!s.comments.length && <div className="review-comments">
-                {s.comments.map((c, j) => <div key={j} className="review-comment"><b>{c.author}</b>：{c.text}</div>)}
+              {!!(s.comments || []).length && <div className="review-comments">
+                {s.comments.map((c, j) => <div key={j} className={'review-comment' + (c.resolved ? ' resolved' : '')}>
+                  <div className="review-comment-head"><b>{c.author || '审阅者'}</b>：{c.text}
+                    <span className="review-comment-actions">
+                      <button onClick={() => replyComment(s.id, j)}>回复</button>
+                      <button onClick={() => toggleResolve(s.id, j)}>{c.resolved ? '重开' : '解决'}</button>
+                    </span>
+                  </div>
+                  {(c.replies || []).map((r, k) => <div key={k} className="review-reply">↳ <b>{r.author || '审阅者'}</b>：{r.text}</div>)}
+                </div>)}
               </div>}
             </div>
           ))}
+          {!visible.length && <div className="hint-block">当前筛选条件下没有字幕行。</div>}
         </div>
       </div>
     </div>
@@ -4597,12 +4733,31 @@ function ExportCenter() {
   useEffect(() => { if (project?.settings?.previewBg) setSolidBg(project.settings.previewBg); }, [project?.id]);
   const [storage, setStorage] = useState(null);
   const [cleanupBusy, setCleanupBusy] = useState(false);
+  const [backendFormats, setBackendFormats] = useState([]);
+  const [exportEngine, setExportEngine] = useState('后端引擎');
+  const [tasks, setTasks] = useState([]);
+  const [backups, setBackups] = useState([]);
+  const [backupScope, setBackupScope] = useState('projects');
+  const [backupBusy, setBackupBusy] = useState(false);
   const loadStorage = useCallback(() => {
     api.storageStats().then(setStorage).catch(() => setStorage(null));
   }, []);
-  useEffect(() => { loadStorage(); }, [loadStorage]);
+  const loadTasks = useCallback(() => {
+    api.taskList().then(setTasks).catch(() => setTasks([]));
+  }, []);
+  const loadBackups = useCallback(() => {
+    api.backups().then(setBackups).catch(() => setBackups([]));
+  }, []);
+  useEffect(() => { loadStorage(); loadTasks(); loadBackups(); }, [loadStorage, loadTasks, loadBackups]);
+  useEffect(() => {
+    api.formats().then(list => { if (list?.length) { setBackendFormats(list); setExportEngine('后端引擎'); } })
+      .catch(() => setExportEngine('离线降级'));
+  }, []);
   const p = project;
-  const exporters = (window.ABS && window.ABS.Formats && window.ABS.Formats.exporters) || {};
+  const legacyExporters = (window.ABS && window.ABS.Formats && window.ABS.Formats.exporters) || {};
+  const exporters = backendFormats.length
+    ? Object.fromEntries(backendFormats.map(f => [f.key, { name: f.name, ext: f.ext, mime: f.mime }]))
+    : legacyExporters;
 
   const renderVideo = async (mode, bg) => {
     if (!p) { setVideoError('请先打开一个工程'); return; }
@@ -4615,9 +4770,9 @@ function ExportCenter() {
       while (Date.now() < deadline) {
         await new Promise(r => setTimeout(r, 800));
         const t = await api.taskStatus(taskId);
-        if (t?.status === 'done') { setVideoResult(t.result); setVideoProgress(null); return; }
+        if (t?.status === 'done') { setVideoResult(t.result); setVideoProgress(null); loadTasks(); return; }
         if (t?.status === 'error' || t?.status === 'interrupted') {
-          throw new Error(t.error || '渲染失败');
+          loadTasks(); throw new Error(t.error || '渲染失败');
         }
         setVideoProgress({ pct: t?.progress || 0, label: t?.label || '渲染中…' });
       }
@@ -4634,17 +4789,29 @@ function ExportCenter() {
       alert('当前工程还没有译文。请先在「双语翻译」页填写译文。'); return;
     }
     await saveCurrent();
-    // 交付格式只导出已打点行；工程文件保留未打点行（文本不丢，null 原样往返）
-    const all = p.subtitles || [];
-    const punched = all.filter(isPunched);
-    const skipped = all.length - punched.length;
-    const exportProject = fmt === 'project' ? p : { ...p, subtitles: punched };
-    const text = ex.run(exportProject);
-    setExportNote(fmt === 'project' ? '' : (skipped > 0 ? `已跳过 ${skipped} 行未打点文本（时间为空），工程文件里仍保留。` : ''));
-    const blob = new Blob([text], { type: ex.mime });
+    let text, mime = ex.mime, downloadName = (p.name || 'subtitle') + '.' + ex.ext, note = '';
+    try {
+      const r = await api.exportSubtitle(p, fmt);
+      text = r.text; mime = r.mime; downloadName = r.downloadName || downloadName;
+      note = r.skipped > 0 ? `已跳过 ${r.skipped} 行未打点文本（时间为空），工程文件里仍保留。` : '';
+      setExportEngine('后端引擎');
+    } catch (e) {
+      // 仅当后端不可用时降级到旧引擎；OBS/离线层继续保留 window.ABS
+      const all = p.subtitles || [];
+      const punched = all.filter(isPunched);
+      const exportProject = fmt === 'project' ? p : { ...p, subtitles: punched };
+      const legacy = legacyExporters[fmt];
+      if (!legacy) { alert('导出失败：' + e.message); return; }
+      text = legacy.run(exportProject);
+      note = fmt === 'project' ? '' : (all.length - punched.length > 0
+        ? `已跳过 ${all.length - punched.length} 行未打点文本（时间为空），工程文件里仍保留。` : '');
+      setExportEngine('离线降级');
+    }
+    setExportNote(note);
+    const blob = new Blob([text], { type: mime });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
-    a.href = url; a.download = (p.name || 'subtitle') + '.' + ex.ext;
+    a.href = url; a.download = downloadName;
     a.click(); URL.revokeObjectURL(url);
   };
 
@@ -4661,7 +4828,7 @@ function ExportCenter() {
 
   return (
     <div className="page">
-      <div className="page-head"><h2>导出中心</h2><p>{p ? '当前工程：' + p.name : '请先打开一个工程'} · 复用成熟格式引擎</p></div>
+      <div className="page-head"><h2>导出中心</h2><p>{p ? '当前工程：' + p.name : '请先打开一个工程'} · 字幕格式由后端引擎统一渲染 · {exportEngine}</p></div>
       <div className="panel">
         <label className="field"><span>导出格式</span>
           <select value={fmt} onChange={e => setFmt(e.target.value)}>
@@ -4765,6 +4932,52 @@ function ExportCenter() {
             }}>{cleanupBusy ? '清理中…' : '清理 7 天前的临时文件'}</button>
           </div>
         </> : <div className="hint-block">存储统计加载中…</div>}
+      </div>
+
+      <div className="sec-title" style={{ marginTop: 26 }}>任务中心 <span className="count">导出队列 · 可重试 / 取消</span></div>
+      <div className="panel">
+        <div className="review-toolbar"><button className="btn mini" onClick={loadTasks}>刷新任务列表</button></div>
+        {tasks.length ? <div className="task-list">
+          {tasks.slice(0, 12).map(t => <div key={t.id} className="task-row">
+            <span className="task-id">{t.id}</span>
+            <span className="task-label">{t.label || t.kind || '任务'}</span>
+            <span className={'task-status ' + t.status}>{t.status}</span>
+            {['error', 'interrupted', 'cancelled'].includes(t.status) && <button className="btn mini"
+              onClick={async () => { try { await api.taskRetry(t.id); loadTasks(); } catch (e) { alert('重试失败：' + e.message); } }}>重试</button>}
+            {['queued', 'pending'].includes(t.status) && <button className="btn mini"
+              onClick={async () => { try { await api.taskCancel(t.id); loadTasks(); } catch (e) { alert('取消失败：' + e.message); } }}>取消</button>}
+          </div>)}
+        </div> : <div className="hint-block">暂无渲染任务。视频成片提交后会出现在这里。</div>}
+      </div>
+
+      <div className="sec-title" style={{ marginTop: 26 }}>数据备份与恢复 <span className="count">工业级可恢复性</span></div>
+      <div className="panel">
+        <div className="review-toolbar">
+          <label>备份范围 <select value={backupScope} onChange={e => setBackupScope(e.target.value)}>
+            <option value="projects">工程 / 版本 / 模板 / 直播 / 任务</option>
+            <option value="full">全量（含素材与成片）</option>
+          </select></label>
+          <button className="btn mini" disabled={backupBusy} onClick={async () => {
+            setBackupBusy(true);
+            try { await api.createBackup(backupScope); loadBackups(); }
+            catch (e) { alert('备份失败：' + e.message); }
+            finally { setBackupBusy(false); }
+          }}>{backupBusy ? '备份中…' : '创建备份'}</button>
+        </div>
+        {backups.length ? <div className="backup-list">
+          {backups.map(b => <div key={b.file} className="backup-row">
+            <span>{b.file}</span><span>{(b.size / 1048576).toFixed(1)} MB</span>
+            <a href={api.backupUrl(b.file)} download>下载</a>
+            <button className="btn mini" onClick={async () => {
+              if (!window.confirm('从「' + b.file + '」恢复？会覆盖同名文件，系统会自动先备份当前数据。')) return;
+              try { const r = await api.restoreBackup(b.file); alert('已恢复 ' + r.restored + ' 个文件'); loadStorage(); loadTasks(); }
+              catch (e) { alert('恢复失败：' + e.message); }
+            }}>恢复</button>
+          </div>)}
+        </div> : <div className="hint-block">还没有备份。建议交稿前创建一份工程备份。</div>}
+        <div className="hint-block" style={{ marginTop: 10 }}>
+          恢复采用「合并覆盖」：备份里没有的文件不会被删除；恢复前会自动留一份工程数据前置备份，避免误操作。
+        </div>
       </div>
     </div>
   );
@@ -4890,7 +5103,7 @@ function Root() {
     case '/export': page = <ExportCenter />; break;
     case '/live': page = <LiveStudio />; break;
     case '/output': page = <SimplePage title="输出窗口 / OBS">独立透明输出窗口，可作为 OBS 浏览器源。地址：<code>{location.origin}/output.html</code></SimplePage>; break;
-    case '/help': page = <SimplePage title="帮助">AbuSubtitle 影视级字幕工作站 v2 · React 前端 + Python 后端 + GPU 推理。工程保存在本机后端，AI 识别走本机 GPU。</SimplePage>; break;
+    case '/help': page = <SimplePage title="帮助">AbuSubtitle 工业级字幕工作站 v2.1 · React 前端 + Python 后端 + GPU 推理。工程保存在本机后端，AI 识别走本机 GPU。</SimplePage>; break;
     case '/AbuSubtitle':
     default: page = <Dashboard go={go} />;
   }
