@@ -16,6 +16,7 @@ TESTS = [
     ("build_ass 导出回归", os.path.join(HERE, "parity", "test_build_ass.py")),
     ("时间语义前后端对拍", os.path.join(HERE, "parity", "test_parity.py")),
     ("字体映射前后端对拍", os.path.join(HERE, "parity", "test_fonts.py")),
+    ("工程数据迁移", os.path.join(HERE, "parity", "test_migration.py")),
 ]
 
 

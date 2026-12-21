@@ -650,6 +650,50 @@ def project_path(pid):
     return os.path.join(PROJECTS_DIR, safe + ".json")
 
 
+# 工程数据 schema 版本：与已有的 version（版本快照序号）区分，专指工程 JSON 结构版本。
+# 迁移函数只补缺失字段、不删不改用户数据，保证幂等且对老工程零风险。
+SCHEMA_VERSION = 1
+
+
+def migrate_project(p):
+    """把工程升级到当前 SCHEMA_VERSION，返回 (工程, 是否发生迁移)。
+
+    当前 v1 规则：补 schemaVersion 标记 + 顶层结构占位（subtitles/settings/style）。
+    后续结构变更在此逐级追加 elif 分支，读取时自动升级并写回。
+    """
+    if not isinstance(p, dict):
+        return p, False
+    changed = False
+    cur = p.get("schemaVersion")
+    try:
+        cur = int(cur)
+    except (TypeError, ValueError):
+        cur = 0
+    if cur < 1:
+        # v0 -> v1：老工程没有 schemaVersion，只补标记与必要顶层占位
+        p["schemaVersion"] = 1
+        changed = True
+        for key, default in (("subtitles", []), ("settings", {}), ("style", {}), ("tracks", [])):
+            if key not in p or p[key] is None:
+                p[key] = default
+                changed = True
+    # 未来版本在此追加：elif cur < 2: ...
+    return p, changed
+
+
+def load_project_file(pp):
+    """读取工程文件并就地迁移；若发生迁移则原子写回，调用方拿到的一定是当前 schema。"""
+    with open(pp, "r", encoding="utf-8") as f:
+        p = json.load(f)
+    p, changed = migrate_project(p)
+    if changed:
+        tmp = pp + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(p, f, ensure_ascii=False, indent=2)
+        os.replace(tmp, pp)
+    return p
+
+
 def load_templates():
     """读取用户另存的样式模板库（系统资产，与工程分离）。"""
     try:
@@ -2598,8 +2642,7 @@ class Handler(BaseHTTPRequestHandler):
                 self._err(404, "project not found")
                 return
             try:
-                with open(pp, "r", encoding="utf-8") as f:
-                    self._json({"ok": True, "project": json.load(f)})
+                self._json({"ok": True, "project": load_project_file(pp)})
             except Exception as e:
                 self._err(500, str(e))
             return
@@ -2723,6 +2766,7 @@ class Handler(BaseHTTPRequestHandler):
                 pid = p.get("id") or ("prj-" + uuid.uuid4().hex[:10])
                 p["id"] = pid
                 p["updatedAt"] = int(time.time() * 1000)
+                p["schemaVersion"] = SCHEMA_VERSION
                 pp = project_path(pid)
                 if not pp:
                     self._err(400, "bad id")
@@ -2843,8 +2887,7 @@ class Handler(BaseHTTPRequestHandler):
             pp = project_path(pid)
             if not pp or not os.path.isfile(pp):
                 self._err(404, "project not found"); return
-            with open(pp, "r", encoding="utf-8") as f:
-                project = json.load(f)
+            project = load_project_file(pp)
             tid = task_create("video_export", {"projectId": pid, "mode": mode})
             _mlabel = {"green": "绿幕", "solid": "纯色背景", "transparent_mov": "透明"}.get(mode, "烧录")
             task_update(tid, status="running", label="准备渲染 " + _mlabel + " MP4")
@@ -2903,8 +2946,7 @@ class Handler(BaseHTTPRequestHandler):
                 pp = project_path(pid)
                 if not pp or not os.path.isfile(pp):
                     self._err(404, "project not found"); return
-                with open(pp, "r", encoding="utf-8") as f:
-                    proj = json.load(f)
+                proj = load_project_file(pp)
                 zpath = build_batch_zip(proj)
                 name = os.path.basename(zpath)
                 _missing = check_project_fonts(proj)
@@ -2960,8 +3002,7 @@ class Handler(BaseHTTPRequestHandler):
             pp = project_path(pid)
             if pp and os.path.isfile(pp):
                 try:
-                    with open(pp, "r", encoding="utf-8") as f:
-                        prj = json.load(f)
+                    prj = load_project_file(pp)
                     media = prj.get("media") or {}
                     mid = media.get("mediaId") or ""
                 except Exception:
@@ -3274,8 +3315,7 @@ class Handler(BaseHTTPRequestHandler):
             t = 0.0
         with_video = str(qs.get("video", ["0"])[0]).lower() in ("1", "true", "yes")
         try:
-            with open(pp, "r", encoding="utf-8") as f:
-                proj = json.load(f)
+            proj = load_project_file(pp)
             png = render_preview_frame(proj, t, with_video=with_video)
             self._send_file(png, False)
         except Exception as e:
@@ -3298,8 +3338,7 @@ class Handler(BaseHTTPRequestHandler):
         if not find_ffmpeg():
             self._err(503, "未找到 ffmpeg，无法渲染视频。请确认已安装 ffmpeg（WinGet/剪映均可）。"); return
         try:
-            with open(pp, "r", encoding="utf-8") as f:
-                project = json.load(f)
+            project = load_project_file(pp)
         except Exception as e:
             self._err(500, "读取工程失败：" + str(e)); return
         try:
