@@ -53,6 +53,9 @@ export const FONT_LABELS = {
   // 内置书法体：value 用真实族名，显示中文友好名
   'Zhi Mang Xing': '志莽行书 · 内置',
   'LXGW WenKai TC': '霞鹜文楷 · 内置',
+  // 内置现代体：未来荧黑（标题/正文兼顾）、得意黑（标题）
+  'Glow Sans SC': '未来荧黑 · 内置',
+  'Smiley Sans': '得意黑 · 内置',
 };
 
 // 内置书法体中文别名 -> 字库真实族名（与后端 _BUNDLED_ALIAS_TO_CANON 一致）
@@ -60,6 +63,10 @@ const BUNDLED_ALIAS_TO_CANON = {
   '志莽行书': 'Zhi Mang Xing',
   '霞鹜文楷': 'LXGW WenKai TC',
   '霞鹜文楷 tc': 'LXGW WenKai TC',
+  '未来荧黑': 'Glow Sans SC',
+  '未来荧黑 glow sans sc': 'Glow Sans SC',
+  '得意黑': 'Smiley Sans',
+  '得意黑 smiley sans': 'Smiley Sans',
 };
 
 /** 字体的显示名：中文友好名优先，未收录的原样显示；系统默认单独标注。 */
@@ -82,6 +89,8 @@ const FONT_ALIASES = {
   'arial': ['arial'],
   'zhi mang xing': ['zhi mang xing', '志莽行书'],
   'lxgw wenkai tc': ['lxgw wenkai tc', '霞鹜文楷', '霞鹜文楷 tc'],
+  'glow sans sc': ['glow sans sc', '未来荧黑'],
+  'smiley sans': ['smiley sans', '得意黑'],
 };
 
 /** 判断字体是否属于内置字体库（随软件分发，换电脑不丢）。 */
@@ -105,6 +114,8 @@ export function fontInstalled(value, systemFonts) {
 // 内置字体文件在 backend/assets/fonts/，浏览器 canvas 只认系统已注册字体，
 // 不认识项目里的文件。通过 @font-face 从后端 /api/fonts/file 加载，让预览
 // 的 ctx.font 能匹配到内置字体，与导出（libass + fontsdir）保持一致。
+// 值是文件名字符串或 [{file, weight}] 数组。未来荧黑需注册真实 Bold 字重，
+// 否则浏览器合成粗体与 libass 选真实 Bold.otf 的导出效果不一致。
 const BUNDLED_FACE_FILES = {
   '思源黑体': 'SourceHanSansSC-Regular.otf',
   'Source Han Sans SC': 'SourceHanSansSC-Regular.otf',
@@ -112,6 +123,11 @@ const BUNDLED_FACE_FILES = {
   'Source Han Serif CN': 'SourceHanSerifCN-Regular.otf',
   'Zhi Mang Xing': 'ZhiMangXing-Regular.ttf',
   'LXGW WenKai TC': 'LXGWWenKai-TC-Regular.ttf',
+  'Glow Sans SC': [
+    { file: 'GlowSansSC-Normal-Regular.otf', weight: 400 },
+    { file: 'GlowSansSC-Normal-Bold.otf', weight: 700 },
+  ],
+  'Smiley Sans': 'SmileySans-Oblique.ttf',
 };
 
 let bundledFontsPromise = null;
@@ -125,13 +141,21 @@ export function loadBundledFonts() {
   if (typeof document === 'undefined' || !document.fonts) return Promise.resolve();
 
   const faces = [];
-  for (const [family, file] of Object.entries(BUNDLED_FACE_FILES)) {
-    const url = '/api/fonts/file?name=' + encodeURIComponent(file);
-    const style = document.createElement('style');
-    // 不写 format()：OTF(CFF) 与 TTF 混用，让浏览器按文件头自动识别
-    style.textContent = '@font-face{font-family:"' + family + '";src:url("' + url + '");font-display:swap;}';
-    document.head.appendChild(style);
-    faces.push(document.fonts.load('16px "' + family + '"', '测试字体').catch(() => {}));
+  for (const [family, entry] of Object.entries(BUNDLED_FACE_FILES)) {
+    // 兼容两种写法：字符串=单字重；数组=[{file,weight}] 多字重
+    const variants = typeof entry === 'string'
+      ? [{ file: entry, weight: 400 }]
+      : entry;
+    for (const v of variants) {
+      const url = '/api/fonts/file?name=' + encodeURIComponent(v.file);
+      const style = document.createElement('style');
+      // 不写 format()：OTF(CFF) 与 TTF 混用，让浏览器按文件头自动识别
+      const weightCss = v.weight === 400 ? '' : 'font-weight:' + v.weight + ';';
+      style.textContent = '@font-face{font-family:"' + family + '";src:url("' + url + '");' + weightCss + 'font-display:swap;}';
+      document.head.appendChild(style);
+      const weightPrefix = v.weight === 400 ? '' : v.weight + ' ';
+      faces.push(document.fonts.load(weightPrefix + '16px "' + family + '"', '测试字体').catch(() => {}));
+    }
   }
   bundledFontsPromise = Promise.all(faces).then(() => true).catch(() => false);
   return bundledFontsPromise;

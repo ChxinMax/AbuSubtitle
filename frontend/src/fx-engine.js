@@ -214,8 +214,9 @@ export function renderFxText(opts) {
     ctx.restore();
   }
 
-  // KTV 走字：填充 + 描边同步从左到右扫过（傻丫头默认走字模式）
-  // 未唱态 = 主填充白 + 原描边色，已唱态 = secondary 高亮（含描边染 secondary）。
+  // KTV 走字：填充从左到右扫过（未唱=主填充白，已唱=secondary 高亮）。
+  // 描边两遍都保留原色托底，不随变色——与导出 libass 的 \3c 固定描边一致。
+  // 若把描边也染成 secondary，暗色唱过色（如深绿）在红/深底上会糊成一团看不清。
   // 用两遍绘制 + clip 实现：先画未唱态整行，再用 clip 露出已唱态部分。
   const karaActive = f.karaoke && karaokeProg >= 0;
   const smooth = karaActive && direction !== 'v' ? karaokeSmoothProgress(ctx, syllables, time) : -1;
@@ -237,7 +238,7 @@ export function renderFxText(opts) {
     paintOutline(null);
     ctx.fillStyle = fillStyle(ctx, f.fill, 0, -fontPx * 0.6, fontPx * 0.6);
     ctx.fillText(visible, 0, 0);
-    // 第二遍：已唱态（secondary 填充 + secondary 描边），clip 从左到右露出
+    // 第二遍：已唱态（secondary 填充 + 原描边托底），clip 从左到右露出
     const m = ctx.measureText(visible);
     const left = align === 'left' ? 0 : align === 'right' ? -m.width : -m.width / 2;
     ctx.save();
@@ -245,7 +246,7 @@ export function renderFxText(opts) {
     ctx.rect(left - strokes.reduce((a, s) => a + (s.w || 0), 0) * S - 4 * S,
              -fontPx, m.width * kp + (strokes.reduce((a, s) => a + (s.w || 0), 0) * 2 + 8) * S, fontPx * 2);
     ctx.clip();
-    paintOutline(sec);
+    paintOutline(null);   // 描边保持原色托底，不染 secondary
     ctx.fillStyle = sec;
     ctx.fillText(visible, 0, 0);
     ctx.restore();

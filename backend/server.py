@@ -131,9 +131,17 @@ BUNDLED_FONTS = {
     # 书法/手写体（SIL OFL 1.1）：字库内部族名为英文，ASS 必须用真实族名
     "Zhi Mang Xing": "ZhiMangXing-Regular.ttf",
     "LXGW WenKai TC": "LXGWWenKai-TC-Regular.ttf",
+    # 现代标题/正文体（SIL OFL 1.1）：未来荧黑 Regular+Bold 同族名，靠 ASS Bold 标记选字重；
+    # 得意黑整体字身窄而斜，官方推荐用于视频标题及字幕。
+    "Glow Sans SC": "GlowSansSC-Normal-Regular.otf",
+    "Smiley Sans": "SmileySans-Oblique.ttf",
 }
+# /api/fonts/file 允许访问的全部文件：同族名的 Bold 字重不占族名映射，
+# 但浏览器 @font-face 需要加载真实 Bold 文件（而非合成粗体）以与导出一致。
+BUNDLED_FONT_FILES = set(BUNDLED_FONTS.values()) | {"GlowSansSC-Normal-Bold.otf"}
 # 内置字体对外展示的规范族名（下拉框/别名判断用）
-BUNDLED_FAMILIES = ["思源黑体", "思源宋体 CN", "Zhi Mang Xing", "LXGW WenKai TC"]
+BUNDLED_FAMILIES = ["思源黑体", "思源宋体 CN", "Zhi Mang Xing", "LXGW WenKai TC",
+                    "Glow Sans SC", "Smiley Sans"]
 
 
 def bundled_font_rel():
@@ -348,6 +356,10 @@ _BUNDLED_ALIAS_TO_CANON = {
     "志莽行书": "Zhi Mang Xing",
     "霞鹜文楷": "LXGW WenKai TC",
     "霞鹜文楷 tc": "LXGW WenKai TC",
+    "未来荧黑": "Glow Sans SC",
+    "未来荧黑 glow sans sc": "Glow Sans SC",
+    "得意黑": "Smiley Sans",
+    "得意黑 smiley sans": "Smiley Sans",
 }
 
 
@@ -2468,7 +2480,7 @@ class Handler(BaseHTTPRequestHandler):
             # 内置字体文件：供浏览器 @font-face 加载，让 canvas 预览能识别内置字体。
             # 只允许 BUNDLED_FONTS 白名单里的文件名，杜绝目录穿越。
             fname = qs.get("name", [""])[0]
-            if fname not in set(BUNDLED_FONTS.values()):
+            if fname not in BUNDLED_FONT_FILES:
                 self._err(404, "font not found")
                 return
             fpath = os.path.join(BUNDLED_FONT_DIR, fname)

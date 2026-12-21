@@ -268,7 +268,9 @@ function drawOneTrack(ctx, W, H, S, st, subs, time, excluded, track) {
       const ow = st.outlineWidth > 0 ? st.outlineWidth * S : 0;
       const baseOutline = st.outline === 'transparent' ? 'transparent' : (st.outline || '#000');
       if (st.kind === 'karaoke') {
-        // KTV 走字：未唱态 primary 白（原描边），已唱态 secondary 高亮（同色描边），clip 同步扫
+        // KTV 走字：唱前=primary 白填充，唱过=secondary 高亮填充；
+        // 两遍都保留原描边色（黑）托底，与导出 libass 的 \3c 黑描边一致。
+        // 否则暗色唱过色（如深绿）在红/深底上描边与填充同色，字会糊成一团看不清。
         let prog = Math.max(0, Math.min(1, (time - kt.sweepStart) / Math.max(0.001, kt.end - kt.sweepStart)));
         const smooth = karaokeSmoothProgress(ctx, karaSyllables, time);
         if (smooth >= 0) prog = smooth;
@@ -277,11 +279,11 @@ function drawOneTrack(ctx, W, H, S, st, subs, time, excluded, track) {
         // 第一遍：未唱态整行 = 白填充 + 原描边
         if (ow > 0) { ctx.lineWidth = ow; ctx.lineJoin = 'round'; ctx.strokeStyle = baseOutline; ctx.strokeText(full, x, y); }
         ctx.fillStyle = base; ctx.fillText(full, x, y);
-        // 第二遍：已唱态（clip 从左到右露出）= 高亮填充 + 高亮描边
+        // 第二遍：已唱态（clip 从左到右露出）= 高亮填充 + 原描边托底（不随变色）
         const tm = ctx.measureText(full);
         const tx = ah === 'left' ? x : ah === 'right' ? x - tm.width : x - tm.width / 2;
         ctx.save(); ctx.beginPath(); ctx.rect(tx - ow - 4 * S, y - fontSize, tm.width * prog + (ow * 2 + 8 * S), fontSize * 2); ctx.clip();
-        if (ow > 0) { ctx.lineWidth = ow; ctx.lineJoin = 'round'; ctx.strokeStyle = sec; ctx.strokeText(full, x, y); }
+        if (ow > 0) { ctx.lineWidth = ow; ctx.lineJoin = 'round'; ctx.strokeStyle = baseOutline; ctx.strokeText(full, x, y); }
         ctx.fillStyle = sec; ctx.fillText(full, x, y); ctx.restore();
       } else {
         if (ow > 0) { ctx.lineWidth = ow; ctx.lineJoin = 'round'; ctx.strokeStyle = baseOutline; ctx.strokeText(full, x, y); }
