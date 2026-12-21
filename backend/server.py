@@ -1016,6 +1016,17 @@ def _ass_color(hexstr, default):
         return "&H00FFFFFF"
 
 
+def _num_or(value, default):
+    """数值回退：保留合法的 0（描边宽度 0 = 无描边），仅 None/空/非数值才用 default。
+    直接写 `x or 4` 会把 0 误当成缺省，导致"描边宽度拖到 0"在导出时又变回 4px。"""
+    if value is None or value == "":
+        return default
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return default
+
+
 def _ass_escape(text):
     return str(text or "").replace("\\", "/").replace("{", "(").replace("}", ")").replace("\n", " ")
 
@@ -1172,8 +1183,11 @@ def _fx_dialogue_lines(sub, st, pw, ph, S, fx, body_for_layer, green=False, base
 
     # 多层描边：外->内，逐层加粗 bord；每层填充也用描边色，只有最上层显示 fill
     # KTV 走字：\kf 唱前=\2c 唱过=\1c。唱前=主色白+原描边，唱过=secondary 高亮（含描边染色）
+    # 描边宽度 0 = 无描边：跳过整个描边层，避免 0 被 `or` 回退成 4px
     for s in strokes:
-        sw = int(round((s.get("w") or 4) * S))
+        sw = int(round(_num_or(s.get("w"), 0) * S))
+        if sw <= 0:
+            continue
         sc = _ass_color(s.get("c"), "000000")
         if kara and kara_sec:
             stroke_tag = "{\\bord%d\\2c%s\\1c%s}" % (max(0, sw), sc, kara_sec)
@@ -1182,7 +1196,7 @@ def _fx_dialogue_lines(sub, st, pw, ph, S, fx, body_for_layer, green=False, base
         emit(common + stroke_tag, body_for_layer("stroke"), layer=lidx); lidx += 1
 
     # 文字本体：fill + 最内层描边 + 阴影 + 发光(\blur) + 动画
-    inner_w = int(round((strokes[-1].get("w") or 0) * S)) if strokes else int(round((int(st.get("outlineWidth") or 3)) * S))
+    inner_w = int(round(_num_or(strokes[-1].get("w"), 0) * S)) if strokes else int(round(_num_or(st.get("outlineWidth"), 3) * S))
     inner_c = _ass_color(strokes[-1].get("c"), "000000") if strokes else _ass_color(st.get("outline"), "000000")
     fc = _ass_color(fill, "ffffff")
     shw = int(round((shadow.get("x") or 0) * S)) if shadow else 0
@@ -1223,7 +1237,7 @@ def build_ass(project, green=False):
         primary = "&H0044FFFF"   # BGR 顺序 -> 亮黄，绿幕上对比最强
         secondary = "&H0000FFFF"
     fs = int(round((int(st.get("fontSize") or 54)) * S))
-    ow = int(round((int(st.get("outlineWidth") or 3)) * S))
+    ow = int(round(_num_or(st.get("outlineWidth"), 3) * S))
     font = normalize_font(st.get("fontFamily"))  # 规范化：通用族名映射 + 复合串取首段，保证 libass 解析正确
     bold = -1 if str(st.get("fontWeight", "bold")) in ("bold", "700", "-1") else 0
     italic = -1 if st.get("italic") else 0
@@ -1312,8 +1326,9 @@ def build_ass(project, green=False):
                 fillv = _fx_fill_hex(fx_recipe) if fx_recipe else None
                 fillv = rst.get("color") or fillv or ("&H0044FFFF" if green else "ffffff")
                 fcv = _ass_color(fillv, "ffffff")
-                ocv = _ass_color((fx_recipe or {}).get("strokes", [{}])[0].get("c") if (fx_recipe or {}).get("strokes") else rst.get("outline"), "000000")
-                owv = int(round(((fx_recipe or {}).get("strokes", [{}])[0].get("w") if (fx_recipe or {}).get("strokes") else (rst.get("outlineWidth") or 3)) * S))
+                _vstroke = (fx_recipe or {}).get("strokes", [{}])[0] if (fx_recipe or {}).get("strokes") else None
+                ocv = _ass_color(_vstroke.get("c") if _vstroke else rst.get("outline"), "000000")
+                owv = int(round(_num_or((_vstroke.get("w") if _vstroke else rst.get("outlineWidth")), 3) * S))
                 for ci in range(cols):
                     colx = cx + (cols - 1 - ci) * colw
                     for ri in range(per_col):
@@ -1373,7 +1388,8 @@ def build_ass(project, green=False):
                     # 非花字也走 KTV 双层：\kf 唱前=\2c 唱过=\1c。唱前=主色白+原描边，唱过=secondary 高亮
                     oc = _ass_color(rst.get("outline"), "000000")
                     fc = _ass_color(rst.get("color") or st.get("primary"), "ffffff")
-                    ow = int(round((int(rst.get("outlineWidth") or st.get("outlineWidth") or 3)) * S))
+                    _ow_src = rst.get("outlineWidth") if rst.get("outlineWidth") is not None else st.get("outlineWidth")
+                    ow = int(round(_num_or(_ow_src, 3) * S))
                     lines.append("Dialogue: 0,%s,%s,Default,,0,0,0,,%s{\\bord%d\\2c%s\\1c%s}%s\n" % (
                         kstart, vend, lead + lay_block, ow, oc, kara_sec, body_for("stroke", True, kf_scale)))
                     lines.append("Dialogue: 1,%s,%s,Default,,0,0,0,,%s{\\bord%d\\3c%s\\2c%s\\1c%s}%s\n" % (

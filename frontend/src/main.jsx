@@ -2265,7 +2265,7 @@ function Editor() {
       if ('secondary' in patch) fx.secondary = patch.secondary;
       if ('outline' in patch || 'outlineWidth' in patch) {
         const strokes = (fx.strokes || []).map((s, i) => ({ ...s }));
-        if (!strokes.length) strokes.push({ c: patch.outline || '#000000', w: patch.outlineWidth || 4 });
+        if (!strokes.length) strokes.push({ c: patch.outline || '#000000', w: patch.outlineWidth != null ? patch.outlineWidth : 4 });
         else {
           if ('outline' in patch) strokes[0].c = patch.outline;
           if ('outlineWidth' in patch) strokes[0].w = patch.outlineWidth;
