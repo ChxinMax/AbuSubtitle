@@ -2704,7 +2704,56 @@ function Editor() {
     });
     setDirty(true);
   };
-  // 时间轴双击剪断：按播放头所在位置切开，逐字时间按切点分配
+  // 按逐字单元把原文本切成两半：匹配 syllables 里每个字/词在原文本里的位置，
+  // 保留中间空格/标点的原有归属，避免剪断后出现「上层整句、下层只剩半句字」的错配。
+  const textForSyllablePart = (text, syl, side) => {
+    const chars = Array.from(text || '');
+    const marks = [];
+    let ci = 0;
+    (syl || []).forEach(w => {
+      const target = Array.from(w?.text || '');
+      if (!target.length) return;
+      let found = -1;
+      for (let i = ci; i <= chars.length - target.length; i++) {
+        let ok = true;
+        for (let j = 0; j < target.length; j++) { if (chars[i + j] !== target[j]) { ok = false; break; } }
+        if (ok) { found = i; break; }
+      }
+      if (found < 0) found = Math.min(ci, Math.max(0, chars.length - target.length));
+      const end = Math.min(chars.length, found + target.length);
+      marks.push({ start: found, end });
+      ci = end;
+    });
+    if (!marks.length) return chars.join('');
+    return side === 'left' ? chars.slice(0, marks[marks.length - 1].end).join('') : chars.slice(marks[0].start).join('');
+  };
+  // 剪断点按字的中心归属；若落在字缝外（全在左/全在右），收敛到最近的字边界，
+  // 保证两边都至少有一个完整字，且整句首尾与逐字时间严丝合缝。
+  const splitAtSyllables = (s, at0) => {
+    const arr = (s.syllables || []).filter(w => w && isFinite(Number(w.start)) && isFinite(Number(w.end)));
+    if (arr.length < 2) return { at: at0, left: arr, right: [], canSplit: false };
+    let at = at0;
+    let left = arr.filter(w => (Number(w.start) + Number(w.end)) / 2 <= at);
+    let right = arr.filter(w => (Number(w.start) + Number(w.end)) / 2 > at);
+    if (!left.length || !right.length) {
+      let best = 1, bestD = Infinity;
+      for (let i = 1; i < arr.length; i++) {
+        const d = Math.abs(Number(arr[i - 1].end) - at0);
+        if (d < bestD) { bestD = d; best = i; }
+      }
+      at = +Number(arr[best - 1].end).toFixed(4);
+      left = arr.slice(0, best);
+      right = arr.slice(best);
+    }
+    if (left.length && right.length) {
+      left = left.map((w, i) => i === left.length - 1
+        ? { ...w, end: +Math.max(Number(w.start), Math.min(at, Number(w.end))).toFixed(4) } : { ...w });
+      right = right.map((w, i) => i === 0
+        ? { ...w, start: +Math.min(Number(w.end), Math.max(at, Number(w.start))).toFixed(4) } : { ...w });
+    }
+    return { at: +at.toFixed(4), left, right, canSplit: left.length > 0 && right.length > 0 };
+  };
+  // 时间轴双击剪断：按播放头所在位置切开，文字与逐字时间一起切，两边各自完整
   const cutClipAt = (trackId, id) => {
     const t = trackId === '__main__' ? null : (p.tracks || []).find(x => x.id === trackId);
     if (t && t.filter && !(t.subs || []).some(s => s.id === id)) return;
@@ -2714,9 +2763,20 @@ function Editor() {
     const s = before[idx];
     let at = +time.toFixed(4);
     if (at <= s.start + 1 / fps || at >= s.end - 1 / fps) at = +((s.start + s.end) / 2).toFixed(4); // 播放头不在块内则取中点
-    const a = { ...s, end: at, syllables: (s.syllables || []).filter(w => (w.end || 0) <= at) };
-    const b = { ...s, id: 's-' + Math.random().toString(36).slice(2, 8), start: at,
-      syllables: (s.syllables || []).filter(w => (w.start || 0) >= at) };
+    const cut = splitAtSyllables(s, at);
+    at = cut.at;
+    let textL = s.text, textR = s.text;
+    if (cut.canSplit) {
+      textL = textForSyllablePart(s.text, cut.left, 'left');
+      textR = textForSyllablePart(s.text, cut.right, 'right');
+    } else {
+      const chars = Array.from(s.text || '');
+      const mid = Math.max(1, Math.floor(chars.length / 2));
+      textL = chars.slice(0, mid).join(''); textR = chars.slice(mid).join('');
+    }
+    const a = { ...s, end: at, text: textL, syllables: cut.left };
+    const b = { ...s, id: 's-' + Math.random().toString(36).slice(2, 8), start: at, text: textR,
+      syllables: cut.right };
     const subs = before.slice(); subs.splice(idx, 1, a, b);
     undoRef.current.push({ trackId, subs: before });
     if (undoRef.current.length > 60) undoRef.current.shift();
@@ -3020,6 +3080,9 @@ function Editor() {
         const editing = editId === s.id;
         const cpm = cpmOf(s);
         const hasTime = s.start != null && s.end != null;
+        const textChars = Array.from(String(s.text || '').replace(/\s/g, '')).length;
+        const sylCount = (s.syllables || []).length;
+        const sylMissing = Math.max(0, textChars - sylCount);
         return <div key={s.id} className={'studio-sub' + (i === activeIdx ? ' active' : '') + (editing ? ' editing' : '')}>
           <div className="studio-sub-head" onClick={() => {
             setEditId(editing ? null : s.id);
@@ -3064,6 +3127,7 @@ function Editor() {
             </div>
             <div className="sub-word-times">
               <div className="sub-word-head"><b>逐字时长</b>
+                {sylMissing > 0 && <span className="syl-warn" title={'文字有 ' + textChars + ' 个字，逐字只有 ' + sylCount + ' 个；点「按字均分」可补齐'}>⚠ 少 {sylMissing} 字</span>}
                 <button onClick={() => splitRowSyllables(s.id)}>按字均分</button>
                 <button onClick={() => addWordAt(s.id, ((s.syllables || []).length - 1))}>＋ 加字</button>
               </div>
