@@ -33,12 +33,25 @@ if not exist "backend\.venv\Scripts\python.exe" (
 echo [2/3] 准备 pip...
 backend\.venv\Scripts\python.exe -m ensurepip --upgrade >nul 2>&1
 
-echo [3/3] 安装推理依赖（逐个安装，避免依赖回溯卡死）...
+echo [3/3] 安装推理依赖（版本锁定于 backend\requirements.txt）...
 backend\.venv\Scripts\python.exe -m pip install --upgrade pip -q
-rem 逐项安装：整体安装 faster-whisper 会因某个依赖在慢速网络上反复回溯而卡住
-for %%P in (numpy tokenizers huggingface_hub onnxruntime ctranslate2 av faster-whisper) do (
-  echo   安装 %%P ...
-  backend\.venv\Scripts\python.exe -m pip install %%P --timeout 120 --retries 5
+rem 优先用锁定文件一次安装；若慢网导致回溯卡住，回退到逐项安装
+if exist "backend\requirements.txt" (
+  echo   按 requirements.txt 安装...
+  backend\.venv\Scripts\python.exe -m pip install -r backend\requirements.txt --timeout 120 --retries 5
+  if errorlevel 1 (
+    echo   锁定文件安装失败，回退逐项安装...
+    for %%P in (numpy tokenizers huggingface_hub onnxruntime ctranslate2 av faster-whisper) do (
+      echo   安装 %%P ...
+      backend\.venv\Scripts\python.exe -m pip install %%P --timeout 120 --retries 5
+    )
+  )
+) else (
+  rem 兼容旧版：无锁定文件时逐项安装
+  for %%P in (numpy tokenizers huggingface_hub onnxruntime ctranslate2 av faster-whisper) do (
+    echo   安装 %%P ...
+    backend\.venv\Scripts\python.exe -m pip install %%P --timeout 120 --retries 5
+  )
 )
 echo.
 echo 校验推理环境...

@@ -1,0 +1,15 @@
+# AbuSubtitle 后端依赖锁定
+# 版本取自本机已验证可用的 venv（Python 3.13 / CUDA 可用），换机安装可复现同一套行为。
+# 用 >= 兼容版本 + < 上限，避免新版破坏性变更；关键包下限即当前验证版本。
+# 安装：python -m pip install -r backend/requirements.txt
+
+# 推理核心（faster-whisper 依赖链）
+numpy>=2.5,<3
+ctranslate2>=4.9,<5
+faster-whisper>=1.2,<2
+huggingface_hub>=2.8,<3
+tokenizers>=0.23,<1
+
+# 显式安装的传递依赖（setup 脚本逐项装以规避慢网回溯卡死）
+onnxruntime>=1.32,<2
+av>=15.1,<16
