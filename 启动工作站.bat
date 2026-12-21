@@ -68,8 +68,9 @@ exit /b 1
 
 :fallback
 echo.
-echo [降级] 后端环境不可用，改用轻量静态版（无 GPU 推理）。
-echo   静态版仍可用字幕编辑与导出，但工程存于浏览器本地。
+echo [降级] 后端环境不可用，改用轻量静态版。
+echo   注意：静态版工程存在浏览器本地，不进工程库，也没有 GPU 识别/直播工作台。
+echo   建议先运行 setup-backend.bat 修复后端，再用主入口 启动工作站.bat 打开。
 start "" "%~dp0home.html"
 pause
 exit /b 0
