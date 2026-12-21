@@ -930,7 +930,7 @@ function SylStrip({ s, onSylDown, dragK }) {
   })}</span>;
 }
 
-function Timeline({ subtitles = [], time = 0, duration = 0, onSeek, fps = 30, live = false, waveform = null, onRegion = null, filmstrip = [], onAddTrack = null, tracks = [], activeTrackId = '__main__', onSelectTrack = null, onClipSelect = null, onClipChange = null, onSylChange = null, onClipCut = null, onClipMove = null, tool = 'select', setTool = null, spectrum = null, meter = 0, seekDisabled = false }) {
+function Timeline({ subtitles = [], time = 0, duration = 0, onSeek, fps = 30, live = false, waveform = null, onRegion = null, filmstrip = [], onAddTrack = null, tracks = [], activeTrackId = '__main__', onSelectTrack = null, onClipSelect = null, onClipChange = null, onSylChange = null, onClipCut = null, onClipMove = null, tool = 'select', setTool = null, spectrum = null, meter = 0, seekDisabled = false, onUndo = null, canUndo = false, onRedo = null, canRedo = false }) {
   const dur = Math.max(1, duration || 0);
   const [drag, setDrag] = React.useState(null);      // 拖拽选区 {a,b}
   const [clipDrag, setClipDrag] = React.useState(null); // 字幕块拖拽预览 {id,trackId,start,end}
@@ -1276,6 +1276,9 @@ function Timeline({ subtitles = [], time = 0, duration = 0, onSeek, fps = 30, li
           <button className={'tl-toolbtn' + (tool === 'hand' ? ' on' : '')} title="手型工具 (H)：拖动平移视图" onClick={() => setToolSafe('hand')}>✋</button>
           <button className={'tl-toolbtn' + (tool === 'cut' ? ' on' : '')} title="剃刀工具 (C)：单击块剪断" onClick={() => setToolSafe('cut')}>✂</button>
           <button className={'tl-toolbtn' + (tool === 'text' ? ' on' : '')} title="文字工具 (T)：在预览画布点选/新增/编辑字幕" onClick={() => setToolSafe('text')}>T</button>
+          <div className="tl-toolrail-sep" aria-hidden="true"></div>
+          <button className="tl-toolbtn tl-toolbtn-history" title="撤销 (Ctrl+Z)" disabled={!onUndo || !canUndo} onClick={() => onUndo && onUndo()}>↶</button>
+          <button className="tl-toolbtn tl-toolbtn-history" title="重做 (Ctrl+Shift+Z)" disabled={!onRedo || !canRedo} onClick={() => onRedo && onRedo()}>↷</button>
         </div>
         <div className="tl-track-area" style={{ '--tl-headw': '64px' }}>
       <div className={'tl-ruler' + (tool === 'hand' ? ' pan' : tool === 'cut' ? ' cut' : tool === 'text' ? ' txt' : '')} onClick={seek}>
@@ -3400,6 +3403,8 @@ function Editor() {
       onClipCut={cutClipAt}
       onClipMove={moveClipToTrack}
       tool={tool} setTool={setTool} spectrum={spectrum} meter={meter}
+      onUndo={undo} canUndo={undoRef.current.length > 0}
+      onRedo={redo} canRedo={redoRef.current.length > 0}
       onSeek={t => { setTime(t); setPlaying(false); }} />}
     onSave={save} onSaveAs={saveAsCopy} onClose={closeProject} onExport={() => go('/export')}
     onEditAction={handleEditAction} onCanvasChange={patchCanvas} onRename={renameProject}
