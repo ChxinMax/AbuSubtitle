@@ -84,6 +84,13 @@ export const api = {
   }).then(r => r.taskId),
   taskStatus: (id) => req('/api/task/status?id=' + encodeURIComponent(id)).then(r => r.task),
 
+  // 存储管理：查看各数据目录占用；清理 tmp 中间文件（成片需显式逐个确认，见下）
+  storageStats: () => req('/api/storage/stats').then(r => r.dirs),
+  cleanupTmp: (maxAgeDays) => req('/api/storage/cleanup', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ scope: 'tmp', maxAgeDays: maxAgeDays ?? 7 })
+  }),
+
   // 机翻（可配置后端翻译接口，未配置时返回明确错误）
   translate: (texts, target) => req('/api/translate', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },

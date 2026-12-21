@@ -287,6 +287,66 @@ def task_recover():
         except Exception: pass
 
 
+# ---------- 存储管理（磁盘膨胀防护）----------
+TMP_MAX_AGE_DAYS = 7   # tmp 中间文件保留期：超过 7 天未修改的自动清理
+
+STORAGE_DIRS = {
+    "exports": EXPORT_DIR,   # 成片：交稿成果，只统计 + 手动清理，绝不自动删
+    "tmp": TMP_DIR,          # 中间产物：启动清理过期文件
+    "media": MEDIA_DIR,      # 上传素材：只统计（用户可能还要用，不自动删）
+    "projects": PROJECTS_DIR,
+    "versions": VERSIONS_DIR,
+    "live": LIVE_DIR,
+}
+
+
+def _dir_usage(path):
+    """统计目录的字节数与文件数（单层 + 递归，容错跳过不可读文件）。"""
+    total, count = 0, 0
+    if not os.path.isdir(path):
+        return {"bytes": 0, "files": 0}
+    for root, _dirs, files in os.walk(path):
+        for fn in files:
+            try:
+                total += os.path.getsize(os.path.join(root, fn))
+                count += 1
+            except OSError:
+                pass
+    return {"bytes": total, "files": count}
+
+
+def storage_stats():
+    """返回各数据目录占用，供导出中心「存储空间」面板显示。"""
+    out = {}
+    for key, path in STORAGE_DIRS.items():
+        u = _dir_usage(path)
+        out[key] = {"bytes": u["bytes"], "files": u["files"], "path": path}
+    return out
+
+
+def cleanup_tmp(max_age_days=TMP_MAX_AGE_DAYS):
+    """服务启动时清理 tmp 里超过保留期的中间文件（.ass/.png/.wav/.raw 等）。
+    返回 {"removed": n, "bytes": b}。只碰 tmp，不碰 exports/media/projects。"""
+    if not os.path.isdir(TMP_DIR):
+        return {"removed": 0, "bytes": 0}
+    cutoff = time.time() - max(0, max_age_days) * 86400
+    removed, freed = 0, 0
+    for fn in os.listdir(TMP_DIR):
+        p = os.path.join(TMP_DIR, fn)
+        if not os.path.isfile(p):
+            continue
+        try:
+            if os.path.getmtime(p) >= cutoff:
+                continue
+            sz = os.path.getsize(p)
+            os.remove(p)
+            removed += 1
+            freed += sz
+        except OSError:
+            pass
+    return {"removed": removed, "bytes": freed}
+
+
 # ---------- 推理引擎（懒加载，能力降级）----------
 _engine = None
 _engine_lock = threading.Lock()
@@ -2484,6 +2544,9 @@ class Handler(BaseHTTPRequestHandler):
                         "gpu": device, "gpuDetail": detail,
                         "engine": _engine_state["status"], "engineMode": _engine_state["mode"]})
             return
+        if path == "/api/storage/stats":
+            self._json({"ok": True, "dirs": storage_stats()})
+            return
         if path == "/api/config":
             self._json({"ok": True, "build": BUILD, "token": APP_TOKEN,
                         "asrMode": "server", "engine": _engine_state["status"],
@@ -2569,6 +2632,46 @@ class Handler(BaseHTTPRequestHandler):
             return
         u = urlparse(self.path)
         path = u.path
+
+        if path == "/api/storage/cleanup":
+            raw = self._body()
+            try:
+                body = json.loads(raw.decode("utf-8")) if raw else {}
+            except Exception:
+                self._err(400, "bad json"); return
+            scope = body.get("scope")
+            if scope == "tmp":
+                days = body.get("maxAgeDays", TMP_MAX_AGE_DAYS)
+                try:
+                    days = float(days)
+                except (TypeError, ValueError):
+                    days = TMP_MAX_AGE_DAYS
+                r = cleanup_tmp(max(0, days))
+                self._json({"ok": True, "scope": "tmp", **r})
+                return
+            if scope == "exports":
+                # 成片是交稿成果：必须显式确认 + 逐个文件名，禁止批量通配删除
+                if body.get("confirm") is not True:
+                    self._err(400, "删除成片需 confirm=true"); return
+                files = body.get("files")
+                if not isinstance(files, list) or not files:
+                    self._err(400, "未提供要删除的文件"); return
+                removed, freed = 0, 0
+                for name in files:
+                    if not isinstance(name, str) or not name or os.path.basename(name) != name:
+                        continue  # 拒绝路径穿越
+                    p = os.path.join(EXPORT_DIR, name)
+                    if not os.path.isfile(p):
+                        continue
+                    try:
+                        freed += os.path.getsize(p)
+                        os.remove(p)
+                        removed += 1
+                    except OSError:
+                        pass
+                self._json({"ok": True, "scope": "exports", "removed": removed, "bytes": freed})
+                return
+            self._err(400, "scope 只能是 tmp 或 exports"); return
 
         if path == "/api/templates":
             raw = self._body()
@@ -3349,6 +3452,9 @@ def main():
     print("端口:     %d" % PORT)
     print("build:    %s" % BUILD)
     task_recover()  # 上次残留任务标记为可重试
+    _clean = cleanup_tmp()  # 启动清理过期临时文件（只碰 tmp，不动成片/素材/工程）
+    if _clean["removed"]:
+        print("临时文件清理: 删除 %d 个，释放 %.1f MB" % (_clean["removed"], _clean["bytes"] / 1048576))
     print("-" * 56)
     class _Server(ThreadingHTTPServer):
         allow_reuse_address = True   # 快速重启时端口立即可用，避免 TIME_WAIT 导致绑定失败

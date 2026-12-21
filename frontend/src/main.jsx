@@ -4593,6 +4593,12 @@ function ExportCenter() {
   const solidBgColors = { black: '#000000', green: '#00b40a', red: '#d32f2f' };
   const [solidBg, setSolidBg] = useState(() => (project?.settings?.previewBg || 'black'));
   useEffect(() => { if (project?.settings?.previewBg) setSolidBg(project.settings.previewBg); }, [project?.id]);
+  const [storage, setStorage] = useState(null);
+  const [cleanupBusy, setCleanupBusy] = useState(false);
+  const loadStorage = useCallback(() => {
+    api.storageStats().then(setStorage).catch(() => setStorage(null));
+  }, []);
+  useEffect(() => { loadStorage(); }, [loadStorage]);
   const p = project;
   const exporters = (window.ABS && window.ABS.Formats && window.ABS.Formats.exporters) || {};
 
@@ -4729,6 +4735,35 @@ function ExportCenter() {
         </div>
         {videoResult.fontWarning && <div className="font-warn">⚠ {videoResult.fontWarning}</div>}
       </div>}
+      <div className="sec-title" style={{ marginTop: 26 }}>存储空间 <span className="count">本地数据占用</span></div>
+      <div className="panel">
+        {storage ? <>
+          <div className="storage-grid">
+            {[
+              ['exports', '导出成片'], ['tmp', '临时文件'],
+              ['media', '上传素材'], ['projects', '工程'], ['versions', '版本快照']
+            ].filter(([k]) => storage[k]).map(([k, label]) => (
+              <div className="storage-cell" key={k}>
+                <span className="storage-label">{label}</span>
+                <span className="storage-val">{(storage[k].bytes / 1048576).toFixed(1)} MB</span>
+                <span className="storage-files">{storage[k].files} 个文件</span>
+              </div>
+            ))}
+          </div>
+          <div className="hint-block" style={{ marginTop: 12 }}>
+            导出成片是交稿成果，系统不会自动删除；临时文件（超过 7 天）在每次启动时自动清理。
+            如需释放空间，可手动清理临时文件；成片请确认无需保留后自行删除本地文件。
+          </div>
+          <div style={{ marginTop: 12 }}>
+            <button className="btn mini" disabled={cleanupBusy} onClick={async () => {
+              setCleanupBusy(true);
+              try { await api.cleanupTmp(7); loadStorage(); }
+              catch (e) { alert('清理失败：' + (e.message || e)); }
+              finally { setCleanupBusy(false); }
+            }}>{cleanupBusy ? '清理中…' : '清理 7 天前的临时文件'}</button>
+          </div>
+        </> : <div className="hint-block">存储统计加载中…</div>}
+      </div>
     </div>
   );
 }
