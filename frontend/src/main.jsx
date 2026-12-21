@@ -903,23 +903,29 @@ function StudioFrame({ project, dirty, mode, onModeChange, go, health, left, rig
 }
 
 // 逐字时间小块：把行的 syllables 按各自 start/end 归一化到整句块宽度内铺开。
-// 只读展示，不参与打点/拖动（用户规则：逐字时间不能打点）。
-function SylStrip({ s }) {
+// 每个字块右边缘是一条可拖分界线：拖它改左边字的时长，后面所有字整体平移（波纹联动，始终无缝）。
+function SylStrip({ s, onSylDown, dragK }) {
   const arr = (s.syllables || []).filter(w => w && isFinite(w.start) && isFinite(w.end));
   if (!arr.length || !isFinite(s.start) || !isFinite(s.end) || s.end <= s.start) return null;
   const span = s.end - s.start;
-  return <span className="tl-syl-strip">{arr.map((w, i) => {
-    const l = Math.max(0, Math.min(100, (w.start - s.start) / span * 100));
-    const r = Math.max(0, Math.min(100, (w.end - s.start) / span * 100));
-    return <i key={i} className="tl-syl-cell" style={{ left: l + '%', width: Math.max(0.4, r - l) + '%' }}
-      title={(w.text || '') + '  ' + w.start.toFixed(2) + '–' + w.end.toFixed(2) + 's'}>{w.text}</i>;
+  const pct = (t) => Math.max(0, Math.min(100, (t - s.start) / span * 100));
+  return <span className="tl-syl-strip" onMouseDown={e => e.stopPropagation()}>{arr.map((w, i) => {
+    const l = pct(w.start), r = pct(w.end);
+    return <React.Fragment key={i}>
+      <i className="tl-syl-cell" style={{ left: l + '%', width: Math.max(0.4, r - l) + '%' }}
+        title={(w.text || '') + '  ' + w.start.toFixed(2) + '–' + w.end.toFixed(2) + 's'}>{w.text}</i>
+      {onSylDown && <i className={'tl-syl-sep' + (dragK === i + 1 ? ' active' : '')}
+        style={{ left: r + '%' }} title="拖动调整逐字时长（后面的字波纹联动，字间保持无缝）"
+        onMouseDown={e => onSylDown(e, i + 1)} />}
+    </React.Fragment>;
   })}</span>;
 }
 
-function Timeline({ subtitles = [], time = 0, duration = 0, onSeek, fps = 30, live = false, waveform = null, onRegion = null, filmstrip = [], onAddTrack = null, tracks = [], activeTrackId = '__main__', onSelectTrack = null, onClipSelect = null, onClipChange = null, onClipCut = null, onClipMove = null, tool = 'select', setTool = null, spectrum = null, meter = 0, seekDisabled = false }) {
+function Timeline({ subtitles = [], time = 0, duration = 0, onSeek, fps = 30, live = false, waveform = null, onRegion = null, filmstrip = [], onAddTrack = null, tracks = [], activeTrackId = '__main__', onSelectTrack = null, onClipSelect = null, onClipChange = null, onSylChange = null, onClipCut = null, onClipMove = null, tool = 'select', setTool = null, spectrum = null, meter = 0, seekDisabled = false }) {
   const dur = Math.max(1, duration || 0);
   const [drag, setDrag] = React.useState(null);      // 拖拽选区 {a,b}
   const [clipDrag, setClipDrag] = React.useState(null); // 字幕块拖拽预览 {id,trackId,start,end}
+  const [sylDrag, setSylDrag] = React.useState(null);  // 逐字分界线拖拽预览 {id,trackId,k,rt,start,end,syllables}
   const [snap, setSnap] = React.useState(true);      // 吸附到帧边界
   const [zoom, setZoom] = React.useState(1);         // 时间轴缩放：1=全长，越大窗口越窄
   const [scrollT, setScrollT] = React.useState(0);   // 视图起点（秒），由底部滚动条控制；播放头出界时自动跟随
@@ -1187,9 +1193,49 @@ function Timeline({ subtitles = [], time = 0, duration = 0, onSeek, fps = 30, li
     window.addEventListener('mousemove', move);
     window.addEventListener('mouseup', up);
   };
+  // 逐字分界线拖拽：拖第 k 个字的右边缘 → 改该字时长，后面所有字整体平移（波纹联动，字间无缝）
+  // 只改 syllables 与整句 start/end（取首字起点/末字终点），预览与导出自动跟随，吸附到帧
+  const beginSylDrag = (e, s, trackId, k) => {
+    if (e.button !== 0) return;
+    if (tool === 'hand' || tool === 'cut' || tool === 'text') return; // 这些工具交给整块/其它逻辑
+    if (!onSylChange) return;
+    e.stopPropagation(); e.preventDefault();
+    const arr = (s.syllables || []).filter(w => w && isFinite(w.start) && isFinite(w.end));
+    if (!arr.length || k < 1 || k > arr.length) return;
+    const orig = arr.map(w => ({ ...w }));
+    const bound = orig[k - 1].end;          // 这条分界线的原位置
+    const t0 = timeAt(e.clientX);
+    const minLen = 1 / fps;
+    const compute = (cx) => {
+      const dt = timeAt(cx) - t0;
+      const nb = Math.max(orig[k - 1].start + minLen, Math.max(0, bound + dt));
+      const nbSnap = snapT(nb);
+      const delta = nbSnap - bound;
+      const syl = orig.map((w, i) => {
+        if (i < k - 1) return { ...w };
+        if (i === k - 1) return { ...w, end: +nbSnap.toFixed(4) };
+        return { ...w, start: +(w.start + delta).toFixed(4), end: +(w.end + delta).toFixed(4) };
+      });
+      return { k, syllables: syl, start: syl[0].start, end: syl[syl.length - 1].end };
+    };
+    const move = (ev) => setSylDrag({ id: s.id, trackId, ...compute(ev.clientX) });
+    const up = (ev) => {
+      window.removeEventListener('mousemove', move);
+      window.removeEventListener('mouseup', up);
+      const r = compute(ev.clientX);
+      setSylDrag(null);
+      const changed = r.syllables.some((w, i) =>
+        Math.abs(w.start - orig[i].start) > 0.0001 || Math.abs(w.end - orig[i].end) > 0.0001);
+      if (changed) onSylChange(trackId, s.id, r.start, r.end, r.syllables);
+    };
+    window.addEventListener('mousemove', move);
+    window.addEventListener('mouseup', up);
+  };
+  const sylPreview = (s) => sylDrag && sylDrag.id === s.id ? sylDrag : null;
   const clipStyle = (s) => {
     const d = clipDrag && clipDrag.id === s.id ? clipDrag : null;
-    const a = d ? d.start : s.start, b = d ? d.end : s.end;
+    const sd = sylPreview(s);
+    const a = d ? d.start : (sd ? sd.start : s.start), b = d ? d.end : (sd ? sd.end : s.end);
     return { left: (posOf(a) * 100) + '%', width: Math.max(0.5, (b - a) / viewDur * 100) + '%',
       fontSize: Math.min(13, Math.max(9, Math.round(rowH * 0.32))) + 'px',
       borderLeftColor: s.speaker ? spkColor(s.speaker) : undefined,
@@ -1247,7 +1293,9 @@ function Timeline({ subtitles = [], time = 0, duration = 0, onSeek, fps = 30, li
             onClick={e => { e.stopPropagation(); onClipSelect && onClipSelect('__main__', s.id); }}>
             <span className="tl-clip-handle left"></span>
             <span className="tl-clip-label"><b>{s.text}</b></span>
-            <SylStrip s={s} />
+            <SylStrip s={sylPreview(s) ? { ...s, ...sylPreview(s) } : s}
+              dragK={sylPreview(s) ? sylPreview(s).k : null}
+              onSylDown={(ev, k) => beginSylDrag(ev, s, '__main__', k)} />
             <span className="tl-clip-handle right"></span>
           </div>)}
         </div>
@@ -1270,7 +1318,9 @@ function Timeline({ subtitles = [], time = 0, duration = 0, onSeek, fps = 30, li
                 onClick={e => { e.stopPropagation(); onClipSelect && onClipSelect(t.id, s.id); }}>
                 <span className="tl-clip-handle left"></span>
                 <span className="tl-clip-label"><b>{s.text}</b></span>
-                <SylStrip s={s} />
+                <SylStrip s={sylPreview(s) ? { ...s, ...sylPreview(s) } : s}
+                  dragK={sylPreview(s) ? sylPreview(s).k : null}
+                  onSylDown={(ev, k) => beginSylDrag(ev, s, t.id, k)} />
                 <span className="tl-clip-handle right"></span>
               </div>)}
               {!(t.subs || []).length && <span className="tl-extra-empty">点此轨道查看 / 编辑</span>}
@@ -2380,6 +2430,21 @@ function Editor() {
     else setProject({ ...p, tracks: (p.tracks || []).map(x => x.id === trackId ? { ...x, subs } : x) });
     setDirty(true);
   };
+  // 逐字分界线拖拽写回：更新 syllables 与整句 start/end，记 undo
+  const editSylTrim = (trackId, id, start, end, syllables) => {
+    const t = trackId === '__main__' ? null : (p.tracks || []).find(x => x.id === trackId);
+    if (t && t.filter && !(t.subs || []).some(s => s.id === id)) return; // 投影轨拒绝就地改
+    const before = subsFor(trackId);
+    const oldS = before.find(s => s.id === id);
+    if (!oldS) return;
+    const subs = before.map(s => s.id === id ? { ...s, start, end, syllables } : s);
+    undoRef.current.push({ trackId, subs: before });
+    if (undoRef.current.length > 60) undoRef.current.shift();
+    redoRef.current = [];
+    if (trackId === '__main__') setProject({ ...p, subtitles: subs });
+    else setProject({ ...p, tracks: (p.tracks || []).map(x => x.id === trackId ? { ...x, subs } : x) });
+    setDirty(true);
+  };
   // 跨轨拖动：把某行字幕从源轨移到目标轨，时间段与逐字时间保持不变（只改归属）
   const moveClipToTrack = (fromTrackId, toTrackId, id, start, end) => {
     if (!toTrackId || fromTrackId === toTrackId) return;
@@ -3319,6 +3384,7 @@ function Editor() {
       onClipSelect={selectClip}
       onAddTrack={() => openAddTrackDialog()}
       onClipChange={editClipTime}
+      onSylChange={editSylTrim}
       onClipCut={cutClipAt}
       onClipMove={moveClipToTrack}
       tool={tool} setTool={setTool} spectrum={spectrum} meter={meter}

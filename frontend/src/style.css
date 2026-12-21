@@ -1455,13 +1455,23 @@ body.abusub-resizing-h,body.abusub-resizing-h *{cursor:row-resize!important;user
   display:flex;align-items:center;font-weight:600;line-height:1;min-width:0
 }
 .tl-clip-label b{min-width:0;max-width:100%;display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-weight:600}
-/* 逐字深蓝小块：按 syllable 时间定位、只读 */
-.tl-syl-strip{position:absolute;left:2px;right:2px;bottom:2px;height:30%;z-index:1;
-  background:rgba(0,0,0,.32);border-radius:2px;overflow:hidden;pointer-events:none}
+/* 逐字深蓝小块：按 syllable 时间定位；字间分界线可拖（波纹联动调时长） */
+.tl-syl-strip{position:absolute;left:2px;right:2px;bottom:2px;height:34%;z-index:3;
+  background:rgba(0,0,0,.32);border-radius:2px;overflow:hidden}
 .tl-syl-cell{position:absolute;top:0;bottom:0;display:flex;align-items:center;justify-content:center;
   font-size:9px;line-height:1;color:#eaf1ff;background:#16307a;border-right:1px solid rgba(255,255,255,.28);
-  overflow:hidden;white-space:nowrap}
+  overflow:hidden;white-space:nowrap;pointer-events:none}
 .tl-syl-cell:last-child{border-right:0}
+/* 字间分界线手柄：细竖条+中点，hover 变亮加宽，拖动改前字时长并让后字整体平移 */
+.tl-syl-sep{position:absolute;top:0;bottom:0;width:8px;transform:translateX(-50%);
+  cursor:ew-resize;z-index:4;display:flex;align-items:center;justify-content:center}
+.tl-syl-sep::before{content:'';position:absolute;top:0;bottom:0;left:50%;width:1px;
+  transform:translateX(-50%);background:rgba(255,255,255,.34)}
+.tl-syl-sep::after{content:'';position:relative;width:3px;height:3px;border-radius:50%;
+  background:rgba(255,255,255,.5);opacity:0;transition:opacity .12s}
+.tl-syl-sep:hover::before,.tl-syl-sep.active::before{width:2px;background:#ffd54a}
+.tl-syl-sep:hover::after,.tl-syl-sep.active::after{opacity:1;background:#ffd54a}
+.tl-clip:hover .tl-syl-cell{background:#1c3a94}
 /* 手柄在红/蓝实心块上统一浅色 */
 .tl-clip-handle{background:rgba(255,255,255,.16);border-color:rgba(255,255,255,.5)}
 .tl-clip-handle::after{background:rgba(255,255,255,.85)}
