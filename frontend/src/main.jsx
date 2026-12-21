@@ -58,7 +58,8 @@ const DEFAULT_STYLE = {
   // 具体字体名，不用 CSS 通用族名——保证浏览器预览与 ASS Fontname/烧录 libass 用同一个字体
   kind: 'karaoke', fontSize: 60, fontFamily: DEFAULT_FONT, fontWeight: 'bold',
   primary: '#ffffff', secondary: '#35c8ff', outline: '#000000', outlineWidth: 3,
-  maxLines: 2, gapHold: true, karaokeMode: 'sweep'
+  maxLines: 2, gapHold: true, karaokeMode: 'sweep',
+  karaokeDelay: 0, karaokeHold: 0
 };
 
 // 字体下拉：value 同时用于 CSS font-family（预览）与 ASS Fontname（导出/烧录），保证两边一致
@@ -156,21 +157,54 @@ function isPunched(s) {
     && Number(s.end) > Number(s.start));
 }
 
+// 卡拉OK变色时机：文字在 start 出现（白），sweepStart 开始扫色，end 扫完，visibleEnd 消失。
+// delay：行级 karaDelay 优先，回退到 style.karaokeDelay；hold：style.karaokeHold，唱完后停留。
+function karaTiming(s, style, fps = 30) {
+  const start = Number(s?.start) || 0;
+  const rawEnd = Number(s?.end);
+  const end = isFinite(rawEnd) && rawEnd > start ? rawEnd : start + 1 / fps;
+  const span = end - start;
+  const minLen = 1 / fps;
+  const rawDelay = Number(s?.karaDelay ?? style?.karaokeDelay ?? 0);
+  const delay = Math.max(0, Math.min(Math.max(0, span - minLen), isFinite(rawDelay) ? rawDelay : 0));
+  const rawHold = Number(style?.karaokeHold ?? 0);
+  const hold = Math.max(0, isFinite(rawHold) ? rawHold : 0);
+  return { start, end, span, delay, hold, sweepStart: start + delay, visibleEnd: end + hold };
+}
+
+// 把逐字时间从原句 [start,end] 压缩映射到变色窗口 [sweepStart,end]，保证扫色在 end 恰好完成。
+function remapSyllablesForDelay(syllables, kt) {
+  const arr = (syllables || []).filter(w => w && isFinite(Number(w.start)) && isFinite(Number(w.end)));
+  if (!arr.length || kt.delay <= 0) return arr;
+  const ratio = Math.max(0.001, (kt.span - kt.delay) / kt.span);
+  return arr.map(w => ({
+    ...w,
+    start: +(kt.sweepStart + (Number(w.start) - kt.start) * ratio).toFixed(4),
+    end: +(kt.sweepStart + (Number(w.end) - kt.start) * ratio).toFixed(4)
+  }));
+}
+
 // 渲染单轨的一行字幕（含花字/竖排/飘动/变形），返回是否绘制了内容
 function drawOneTrack(ctx, W, H, S, st, subs, time, excluded, track) {
   const direction = st.direction || 'h';
   const warp = st.warp || 'none';
   const ah = st.alignH || 'center';
-  // 严格按字幕块时间显示：播放头落在句间空隙时不显示任何字幕，
-  // 保证预览与时间轴、ASS 导出三者一致（导出没有“保持上一句”逻辑）。
-  let vis = subs.filter((s, idx) => isPunched(s) && time >= s.start - 0.001 && time <= s.end + 0.001
-    && !(excluded && excluded.has(s._srcIndex != null ? s._srcIndex : idx)));
+  // 严格按字幕块时间显示：播放头落在句间空隙时不显示任何字幕（hold 为 0 时行为不变）。
+  // hold>0 时允许唱完后多停留一段时间，ASS 导出同样延长 Dialogue 出点。
+  let vis = subs.filter((s, idx) => {
+    if (!isPunched(s)) return false;
+    const kt = karaTiming(s, st);
+    return time >= kt.start - 0.001 && time <= kt.visibleEnd + 0.001
+      && !(excluded && excluded.has(s._srcIndex != null ? s._srcIndex : idx));
+  });
   vis = vis.slice(0, Math.max(1, st.maxLines || 2));
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   let painted = false;
   vis.forEach((s, i) => {
     painted = true;
+    const kt = karaTiming(s, st);
     const dur = Math.max(0.1, s.end - s.start);
+    const karaSyllables = remapSyllablesForDelay(s.syllables, kt);
     const ass = parseAssEffect(s.effect, time, s, dur);
     const baseFs = ass.fontSize || st.fontSize || 60;
     let fontSize = baseFs * S;
@@ -212,13 +246,13 @@ function drawOneTrack(ctx, W, H, S, st, subs, time, excluded, track) {
       const animP = Math.max(0, Math.min(1, (time - s.start) * 1000 / animMs));
       let kProg = -1;
       if (fx.karaoke) {
-        // 连续插值：优先用逐字时间戳（renderFxText 内再做字宽加权），否则整句线性
-        const syl = s.syllables || [];
+        // 连续插值：优先用逐字时间戳（已按变色延迟压缩到扫色窗口），否则整句线性
+        const syl = karaSyllables;
         if (syl.length > 1) {
           const last = syl[syl.length - 1];
-          kProg = Math.max(0, Math.min(1, (time - (syl[0].start ?? s.start)) /
-            Math.max(0.001, (last.end ?? s.end) - (syl[0].start ?? s.start))));
-        } else kProg = Math.max(0, Math.min(1, (time - s.start) / dur));
+          kProg = Math.max(0, Math.min(1, (time - (syl[0].start ?? kt.sweepStart)) /
+            Math.max(0.001, (last.end ?? kt.end) - (syl[0].start ?? kt.sweepStart))));
+        } else kProg = Math.max(0, Math.min(1, (time - kt.sweepStart) / Math.max(0.001, kt.end - kt.sweepStart)));
       }
       const fxColor = st.color || (typeof fx.fill === 'string' ? fx.fill : null);
       renderFxText({
@@ -226,7 +260,7 @@ function drawOneTrack(ctx, W, H, S, st, subs, time, excluded, track) {
         fx: { ...fx, fill: fxColor || fx.fill || st.primary, secondary: fx.secondary || st.secondary },
         progress: fx.anim && fx.anim.type !== 'none' ? animP : 1,
         karaokeProg: kProg, S, align: ah, direction, warp,
-        syllables: s.syllables, time
+        syllables: karaSyllables, time
       });
     } else {
       ctx.globalAlpha = ass.fade;
@@ -235,8 +269,8 @@ function drawOneTrack(ctx, W, H, S, st, subs, time, excluded, track) {
       const baseOutline = st.outline === 'transparent' ? 'transparent' : (st.outline || '#000');
       if (st.kind === 'karaoke') {
         // KTV 走字：未唱态 primary 白（原描边），已唱态 secondary 高亮（同色描边），clip 同步扫
-        let prog = Math.max(0, Math.min(1, (time - s.start) / dur));
-        const smooth = karaokeSmoothProgress(ctx, s.syllables, time);
+        let prog = Math.max(0, Math.min(1, (time - kt.sweepStart) / Math.max(0.001, kt.end - kt.sweepStart)));
+        const smooth = karaokeSmoothProgress(ctx, karaSyllables, time);
         if (smooth >= 0) prog = smooth;
         const base = ass.color || st.color || st.primary || '#fff';   // 唱前色（白）
         const sec = st.secondary || '#35c8ff';                        // 唱过色（高亮）
@@ -911,7 +945,7 @@ function StudioFrame({ project, dirty, mode, onModeChange, go, health, left, rig
 }
 
 // 逐字时间小块：把行的 syllables 按各自 start/end 归一化到整句块宽度内铺开。
-// 每个字块右边缘是一条可拖分界线：拖它改左边字的时长，后面所有字整体平移（波纹联动，始终无缝）。
+// 每个字块右边缘是一条可拖分界线：拖它改左边字的时长，后面各字按原比例分摊剩余时长，整句首尾不动。
 function SylStrip({ s, onSylDown, dragK }) {
   const arr = (s.syllables || []).filter(w => w && isFinite(w.start) && isFinite(w.end));
   if (!arr.length || !isFinite(s.start) || !isFinite(s.end) || s.end <= s.start) return null;
@@ -921,20 +955,21 @@ function SylStrip({ s, onSylDown, dragK }) {
     const l = pct(w.start), r = pct(w.end);
     return <React.Fragment key={i}>
       <i className="tl-syl-cell" style={{ left: l + '%', width: Math.max(0.4, r - l) + '%' }}
-        title={(w.text || '') + '  ' + w.start.toFixed(2) + '–' + w.end.toFixed(2) + 's\n拖动调整这个字的时长（后面的字波纹联动）'}
+        title={(w.text || '') + '  ' + w.start.toFixed(2) + '–' + w.end.toFixed(2) + 's\n拖动调整这个字的时长（整句长度不变，后面的字按比例分摊）'}
         onMouseDown={onSylDown ? (e) => onSylDown(e, i + 1) : undefined}>{w.text}</i>
       {onSylDown && <i className={'tl-syl-sep' + (dragK === i + 1 ? ' active' : '')}
-        style={{ left: r + '%' }} title="拖动调整逐字时长（后面的字波纹联动，字间保持无缝）"
+        style={{ left: r + '%' }} title={i === arr.length - 1 ? '整句出点：拖动改整句长度（逐字时间等比缩放）' : '拖动调整逐字时长（整句长度不变，后面的字按比例分摊）'}
         onMouseDown={e => onSylDown(e, i + 1)} />}
     </React.Fragment>;
   })}</span>;
 }
 
-function Timeline({ subtitles = [], time = 0, duration = 0, onSeek, fps = 30, live = false, waveform = null, onRegion = null, filmstrip = [], onAddTrack = null, tracks = [], activeTrackId = '__main__', onSelectTrack = null, onClipSelect = null, onClipChange = null, onSylChange = null, onClipCut = null, onClipMove = null, tool = 'select', setTool = null, spectrum = null, meter = 0, seekDisabled = false, onUndo = null, canUndo = false, onRedo = null, canRedo = false }) {
+function Timeline({ subtitles = [], time = 0, duration = 0, onSeek, fps = 30, live = false, waveform = null, onRegion = null, filmstrip = [], onAddTrack = null, tracks = [], activeTrackId = '__main__', onSelectTrack = null, onClipSelect = null, onClipChange = null, onSylChange = null, onClipCut = null, onClipMove = null, onKaraDelayChange = null, karaDelayDefault = 0, tool = 'select', setTool = null, spectrum = null, meter = 0, seekDisabled = false, onUndo = null, canUndo = false, onRedo = null, canRedo = false }) {
   const dur = Math.max(1, duration || 0);
   const [drag, setDrag] = React.useState(null);      // 拖拽选区 {a,b}
   const [clipDrag, setClipDrag] = React.useState(null); // 字幕块拖拽预览 {id,trackId,start,end}
   const [sylDrag, setSylDrag] = React.useState(null);  // 逐字分界线拖拽预览 {id,trackId,k,rt,start,end,syllables}
+  const [karaDelayDrag, setKaraDelayDrag] = React.useState(null); // 变色起点小箭头拖拽预览 {id,trackId,delay}
   const [snap, setSnap] = React.useState(true);      // 吸附到帧边界
   const [zoom, setZoom] = React.useState(1);         // 时间轴缩放：1=全长，越大窗口越窄
   const [scrollT, setScrollT] = React.useState(0);   // 视图起点（秒），由底部滚动条控制；播放头出界时自动跟随
@@ -1204,8 +1239,8 @@ function Timeline({ subtitles = [], time = 0, duration = 0, onSeek, fps = 30, li
     window.addEventListener('mousemove', move);
     window.addEventListener('mouseup', up);
   };
-  // 逐字分界线拖拽：拖第 k 个字的右边缘 → 改该字时长，后面所有字整体平移（波纹联动，字间无缝）
-  // 只改 syllables 与整句 start/end（取首字起点/末字终点），预览与导出自动跟随，吸附到帧
+  // 逐字分界线拖拽：拖第 k 个字的右边缘 → 改该字时长，整句首尾保持不动。
+  // 后面的字按各自原时长比例分摊被挤掉/腾出的时间，字间无缝；末字右边界视为整句出点，拖动改整句长度。
   const beginSylDrag = (e, s, trackId, k) => {
     if (e.button !== 0) return;
     if (tool === 'hand' || tool === 'cut' || tool === 'text') return; // 这些工具交给整块/其它逻辑
@@ -1214,20 +1249,35 @@ function Timeline({ subtitles = [], time = 0, duration = 0, onSeek, fps = 30, li
     const arr = (s.syllables || []).filter(w => w && isFinite(w.start) && isFinite(w.end));
     if (!arr.length || k < 1 || k > arr.length) return;
     const orig = arr.map(w => ({ ...w }));
-    const bound = orig[k - 1].end;          // 这条分界线的原位置
+    const kIdx = k - 1;
+    const bound = orig[kIdx].end;          // 这条分界线的原位置
+    const origEnd = orig[orig.length - 1].end;
     const t0 = timeAt(e.clientX);
     const minLen = 1 / fps;
     const compute = (cx) => {
       const dt = timeAt(cx) - t0;
-      const nb = Math.max(orig[k - 1].start + minLen, Math.max(0, bound + dt));
-      const nbSnap = snapT(nb);
-      const delta = nbSnap - bound;
+      // 末字右边界 = 整句出点：拖动只改末字出点（整句长度），前面的字不动
+      if (kIdx === orig.length - 1) {
+        const nb = Math.max(orig[kIdx].start + minLen, Math.max(0, bound + dt));
+        const nbSnap = snapT(nb);
+        const syl = orig.map((w, i) => i === kIdx ? { ...w, end: +nbSnap.toFixed(4) } : { ...w });
+        return { k, syllables: syl, start: syl[0].start, end: syl[syl.length - 1].end };
+      }
+      // 内部分界线：后续每个字至少保留一帧，整句出点始终等于 origEnd
+      const tail = orig.slice(k);
+      const maxNb = origEnd - tail.length * minLen;
+      const nbRaw = Math.max(orig[kIdx].start + minLen, Math.max(0, bound + dt));
+      const nb = Math.min(maxNb, Math.max(orig[kIdx].start + minLen, snapT(nbRaw)));
+      const tailSpan = Math.max(0.0001, origEnd - bound);
+      const newTailSpan = Math.max(tail.length * minLen, origEnd - nb);
       const syl = orig.map((w, i) => {
-        if (i < k - 1) return { ...w };
-        if (i === k - 1) return { ...w, end: +nbSnap.toFixed(4) };
-        return { ...w, start: +(w.start + delta).toFixed(4), end: +(w.end + delta).toFixed(4) };
+        if (i < kIdx) return { ...w };
+        if (i === kIdx) return { ...w, end: +nb.toFixed(4) };
+        const st = nb + (w.start - bound) / tailSpan * newTailSpan;
+        const en = nb + (w.end - bound) / tailSpan * newTailSpan;
+        return { ...w, start: +st.toFixed(4), end: +en.toFixed(4) };
       });
-      return { k, syllables: syl, start: syl[0].start, end: syl[syl.length - 1].end };
+      return { k, syllables: syl, start: syl[0].start, end: +origEnd.toFixed(4) };
     };
     const move = (ev) => setSylDrag({ id: s.id, trackId, ...compute(ev.clientX) });
     const up = (ev) => {
@@ -1242,6 +1292,36 @@ function Timeline({ subtitles = [], time = 0, duration = 0, onSeek, fps = 30, li
     };
     window.addEventListener('mousemove', move);
     window.addEventListener('mouseup', up);
+  };
+  // 变色起点小箭头：拖动设置这一行从句首多少秒后开始变色（0=出现即唱，整句默认取 style.karaokeDelay）
+  const beginKaraDelayDrag = (e, s, trackId) => {
+    if (e.button !== 0 || !onKaraDelayChange) return;
+    e.stopPropagation(); e.preventDefault();
+    const span = Math.max(1 / fps, (s.end || 0) - (s.start || 0));
+    const maxDelay = Math.max(0, span - 1 / fps);
+    const origDelay = Math.max(0, Math.min(maxDelay, Number(s.karaDelay ?? karaDelayDefault) || 0));
+    const compute = (cx) => Math.max(0, Math.min(maxDelay, snapT(timeAt(cx)) - (s.start || 0)));
+    const move = (ev) => setKaraDelayDrag({ id: s.id, trackId, delay: compute(ev.clientX) });
+    const up = (ev) => {
+      window.removeEventListener('mousemove', move);
+      window.removeEventListener('mouseup', up);
+      setKaraDelayDrag(null);
+      if (Math.abs(ev.clientX - e.clientX) < 2) return;
+      const d = +compute(ev.clientX).toFixed(4);
+      if (Math.abs(d - origDelay) > 0.0001) onKaraDelayChange(trackId, s.id, d);
+    };
+    window.addEventListener('mousemove', move);
+    window.addEventListener('mouseup', up);
+  };
+  const karaDelayOf = (s) => karaDelayDrag && karaDelayDrag.id === s.id
+    ? karaDelayDrag.delay : Math.max(0, Number(s.karaDelay ?? karaDelayDefault) || 0);
+  const karaMarker = (s, trackId) => {
+    const span = Math.max(0.001, (s.end || 0) - (s.start || 0));
+    const left = Math.max(0, Math.min(100, karaDelayOf(s) / span * 100));
+    return <i className={'tl-kara-marker' + (karaDelayDrag && karaDelayDrag.id === s.id ? ' on' : '')}
+      style={{ left: left + '%' }}
+      title={'变色起点：' + karaDelayOf(s).toFixed(2) + 's\n拖动设置这一行从第几秒开始变色（0=出现即唱）'}
+      onMouseDown={e => beginKaraDelayDrag(e, s, trackId)} />;
   };
   const sylPreview = (s) => sylDrag && sylDrag.id === s.id ? sylDrag : null;
   const clipStyle = (s) => {
@@ -1302,12 +1382,13 @@ function Timeline({ subtitles = [], time = 0, duration = 0, onSeek, fps = 30, li
           {subtitles.filter(isPunched).map(s => <div key={s.id} role="button" tabIndex={0}
             className={'tl-clip ' + (time >= s.start && time <= s.end ? 'on' : '') + (clipDrag && clipDrag.id === s.id ? ' dragging' : '')}
             style={clipStyle(s)}
-            title={(s.speaker ? s.speaker + ' · ' : '') + s.text + '\n拖动中间移动 · 拖左右边缘伸缩 · 双击剪断'}
+            title={(s.speaker ? s.speaker + ' · ' : '') + s.text + '\n拖动中间移动 · 拖左右边缘伸缩 · 拖小箭头设变色起点 · 双击剪断'}
             onMouseDown={e => beginClipDrag(e, s, '__main__')}
             onDoubleClick={e => { e.stopPropagation(); if (onClipCut) onClipCut('__main__', s.id); }}
             onClick={e => { e.stopPropagation(); onClipSelect && onClipSelect('__main__', s.id); }}>
             <span className="tl-clip-handle left"></span>
             <span className="tl-clip-label"><b>{s.text}</b></span>
+            {karaMarker(s, '__main__')}
             <SylStrip s={sylPreview(s) ? { ...s, ...sylPreview(s) } : s}
               dragK={sylPreview(s) ? sylPreview(s).k : null}
               onSylDown={(ev, k) => beginSylDrag(ev, s, '__main__', k)} />
@@ -1327,12 +1408,13 @@ function Timeline({ subtitles = [], time = 0, duration = 0, onSeek, fps = 30, li
               {(t.subs || []).filter(isPunched).map(s => <div key={s.id} role="button" tabIndex={0}
                 className={'tl-extra-clip' + (clipDrag && clipDrag.id === s.id ? ' dragging' : '')}
                 style={clipStyle(s)}
-                title={s.text + '\n拖动中间移动 · 拖左右边缘伸缩 · 双击剪断'}
+                title={s.text + '\n拖动中间移动 · 拖左右边缘伸缩 · 拖小箭头设变色起点 · 双击剪断'}
                 onMouseDown={e => beginClipDrag(e, s, t.id)}
                 onDoubleClick={e => { e.stopPropagation(); if (onClipCut) onClipCut(t.id, s.id); }}
                 onClick={e => { e.stopPropagation(); onClipSelect && onClipSelect(t.id, s.id); }}>
                 <span className="tl-clip-handle left"></span>
                 <span className="tl-clip-label"><b>{s.text}</b></span>
+                {karaMarker(s, t.id)}
                 <SylStrip s={sylPreview(s) ? { ...s, ...sylPreview(s) } : s}
                   dragK={sylPreview(s) ? sylPreview(s).k : null}
                   onSylDown={(ev, k) => beginSylDrag(ev, s, t.id, k)} />
@@ -2460,6 +2542,20 @@ function Editor() {
     else setProject({ ...p, tracks: (p.tracks || []).map(x => x.id === trackId ? { ...x, subs } : x) });
     setDirty(true);
   };
+  // 变色起点：只改这一行的 karaDelay，记 undo；不影响字幕时间段与逐字时间
+  const editKaraDelay = (trackId, id, delay) => {
+    const t = trackId === '__main__' ? null : (p.tracks || []).find(x => x.id === trackId);
+    if (t && t.filter && !(t.subs || []).some(s => s.id === id)) return;
+    const before = subsFor(trackId);
+    if (!before.some(s => s.id === id)) return;
+    const subs = before.map(s => s.id === id ? { ...s, karaDelay: +Number(delay).toFixed(4) } : s);
+    undoRef.current.push({ trackId, subs: before });
+    if (undoRef.current.length > 60) undoRef.current.shift();
+    redoRef.current = [];
+    if (trackId === '__main__') setProject({ ...p, subtitles: subs });
+    else setProject({ ...p, tracks: (p.tracks || []).map(x => x.id === trackId ? { ...x, subs } : x) });
+    setDirty(true);
+  };
   // 跨轨拖动：把某行字幕从源轨移到目标轨，时间段与逐字时间保持不变（只改归属）
   const moveClipToTrack = (fromTrackId, toTrackId, id, start, end) => {
     if (!toTrackId || fromTrackId === toTrackId) return;
@@ -3147,6 +3243,17 @@ function Editor() {
           </div>
           <small>扫光：按词依次点亮。绽放：整句淡入后逐词高亮。导出 ASS 使用 {'{\\k}'} 标签逐词计时。</small>
         </div>
+        <div className="tool-section"><b>变色时机</b>
+          <div className="studio-field"><span>变色延迟（秒）· 整句默认</span>
+            <input type="number" min="0" max="30" step="0.05" value={style.karaokeDelay ?? 0}
+              onChange={e => patchStyle({ karaokeDelay: Math.max(0, Math.min(30, Number(e.target.value) || 0)) })} />
+          </div>
+          <div className="studio-field"><span>唱完后停留（秒）</span>
+            <input type="number" min="0" max="10" step="0.05" value={style.karaokeHold ?? 0}
+              onChange={e => patchStyle({ karaokeHold: Math.max(0, Math.min(10, Number(e.target.value) || 0)) })} />
+          </div>
+          <small>歌词出现后先保持白色，到「变色延迟」才开始扫色；行末扫完后再停留一段时间才消失。时间轴红色块上的小箭头可单独改这一行的延迟。</small>
+        </div>
         <div className="tool-section"><b>扫光色</b>
           <div className="studio-color-row"><input type="color" value={style.secondary || '#35c8ff'} onChange={e => patchStyle({ secondary: e.target.value })} /></div>
           <small>未唱前为主色（白），唱到后平滑变为这个高亮色；填充与描边同步扫。</small>
@@ -3402,6 +3509,7 @@ function Editor() {
       onSylChange={editSylTrim}
       onClipCut={cutClipAt}
       onClipMove={moveClipToTrack}
+      onKaraDelayChange={editKaraDelay} karaDelayDefault={style.karaokeDelay ?? 0}
       tool={tool} setTool={setTool} spectrum={spectrum} meter={meter}
       onUndo={undo} canUndo={undoRef.current.length > 0}
       onRedo={redo} canRedo={redoRef.current.length > 0}

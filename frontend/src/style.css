@@ -1441,6 +1441,12 @@ body.abusub-resizing-h,body.abusub-resizing-h *{cursor:row-resize!important;user
   background:rgba(240,180,41,.42)
 }
 .tl-clip-label{pointer-events:none}
+/* 变色起点小箭头：拖它设置这一行从第几秒开始变色（整句红色块上半区） */
+.tl-kara-marker{position:absolute;top:3px;width:12px;height:16px;transform:translateX(-50%);z-index:5;cursor:ew-resize}
+.tl-kara-marker::before{content:'';position:absolute;left:1px;top:0;width:0;height:0;border-left:5px solid transparent;border-right:5px solid transparent;border-top:8px solid rgba(255,213,74,.92)}
+.tl-kara-marker::after{content:'';position:absolute;left:5px;top:8px;width:2px;height:6px;background:rgba(255,213,74,.92)}
+.tl-kara-marker:hover::before,.tl-kara-marker.on::before{border-top-color:#fff}
+.tl-kara-marker:hover::after,.tl-kara-marker.on::after{background:#fff}
 
 /* ---------- 时间轴：对齐参考软件（Abu Subtitle）风格 ---------- */
 /* 绿色波形 */

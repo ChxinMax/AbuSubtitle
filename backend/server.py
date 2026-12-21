@@ -1234,10 +1234,29 @@ def build_ass(project, green=False):
         for idx, sub in enumerate(subs or []):
             if excluded is not None and idx in excluded:
                 continue
-            start = _ass_time(sub.get("start")); end = _ass_time(sub.get("end"))
+            # 变色时机：行级 karaDelay 优先，回退到 style.karaokeDelay；hold 唱完后停留
+            raw_start = float(sub.get("start") or 0)
+            raw_end = float(sub.get("end") or raw_start)
+            span = max(0.001, raw_end - raw_start)
+            raw_delay = sub.get("karaDelay")
+            if raw_delay is None:
+                raw_delay = rst.get("karaokeDelay", st.get("karaokeDelay", 0))
+            try:
+                delay = max(0.0, min(span - 0.001, float(raw_delay or 0)))
+            except (TypeError, ValueError):
+                delay = 0.0
+            try:
+                hold = max(0.0, float(rst.get("karaokeHold", st.get("karaokeHold", 0)) or 0))
+            except (TypeError, ValueError):
+                hold = 0.0
+            start = _ass_time(raw_start)
+            kstart = _ass_time(raw_start + delay)
+            end = _ass_time(raw_end)
+            vend = _ass_time(raw_end + hold)
+            kf_scale = (span - delay) / span if span > 0 else 1.0
             words = sub.get("syllables") or [{"text": sub.get("text", ""), "start": sub.get("start"), "end": sub.get("end")}]
             ov = str(sub.get("effect") or "").strip()
-            # 行级画布编辑框：归一化 box -> ASS \pos + \fs，与前端画布预览一致
+            # 行级画布编辑框：归一化 box -> ASS \pos + \fs，与前端预览一致
             boxov = ""
             bx = sub.get("box")
             if isinstance(bx, dict) and bx:
@@ -1275,33 +1294,52 @@ def build_ass(project, green=False):
                         yy = cy - (per_col - 1) * step / 2 + ri * step
                         yy = max(rfs, min(ph - rfs, yy))
                         tag = "{\\fn%s\\fs%d\\an5\\pos(%d,%d)\\bord%d\\3c%s\\c%s}" % (rfont, rfs, int(colx), int(yy), owv, ocv, fcv)
-                        lines.append("Dialogue: 0,%s,%s,Default,,0,0,0,,%s%s\n" % (start, end, tag, _ass_escape(ch)))
+                        lines.append("Dialogue: 0,%s,%s,Default,,0,0,0,,%s%s\n" % (start, vend, tag, _ass_escape(ch)))
                 continue
 
             # KTV 走字唱前色：花字配方优先，其次轨道/全局 secondary
             sec_hex = ((fx_recipe or {}).get("secondary") or rst.get("secondary") or st.get("secondary") or "35c8ff")
             kara_sec = _ass_color(sec_hex, "35c8ff")
+            fx2 = dict(fx_recipe) if fx_recipe else None
+            if fx2 and rst.get("color"):
+                fx2["fill"] = rst["color"]
 
-            def body_for(kind):
-                # 填充层与描边层都用 \kf，保证填充+描边同步平滑扫光
-                if kara and kind in ("fill", "stroke"):
+            def body_for(kind, kara_on=True, scale=1.0):
+                # 填充层与描边层都用 \kf，保证填充+描边同步平滑扫光；scale 把字时长压进变色窗口
+                if kara_on and kara and kind in ("fill", "stroke"):
                     b = ov
                     for w in words:
-                        dur = max(1, int(round((float(w.get("end") or 0) - float(w.get("start") or 0)) * 100)))
+                        wd = max(0.001, (float(w.get("end") or 0) - float(w.get("start") or 0)))
+                        dur = max(1, int(round(wd * 100 * scale)))
                         b += "{\\kf%d}%s" % (dur, _ass_escape(w.get("text")))
                     return b
                 return ov + _ass_escape(sub.get("text", ""))
 
-            if fx_recipe and not green:
-                # 花字配方：fill 用轨道 color 覆盖；字号/对齐覆盖经 base_tags 传入
-                fx2 = dict(fx_recipe)
-                if rst.get("color"):
-                    fx2["fill"] = rst["color"]
-                lines.extend(_fx_dialogue_lines(sub, rst, pw, ph, S, fx2, body_for, green=False, base_tags=lead,
-                                                kara=kara, kara_sec=kara_sec))
+            # 延迟期间：先出白字（无扫色标签），从行首持续到变色起点
+            if delay > 0:
+                pre = dict(sub)
+                pre["start"] = raw_start
+                pre["end"] = raw_start + delay
+                if fx2 and not green:
+                    lines.extend(_fx_dialogue_lines(pre, rst, pw, ph, S, fx2,
+                        lambda kind: body_for(kind, False, 1.0), green=False, base_tags=lead,
+                        kara=False, kara_sec=None))
+                else:
+                    lay_pre = _track_layout_tags(rst, pre, pw, ph, S, delay)
+                    lay_pre_block = ("{" + lay_pre + "}") if (lay_pre and not ov) else ""
+                    lines.append("Dialogue: 0,%s,%s,Default,,0,0,0,,%s\n" % (
+                        start, kstart, lead + lay_pre_block + ov + _ass_escape(sub.get("text", ""))))
+
+            # 扫色段：从变色起点到行末（行末扫完），之后按 hold 延长显示
+            kara_sub = dict(sub)
+            kara_sub["start"] = raw_start + delay
+            kara_sub["end"] = raw_end + hold
+            if fx2 and not green:
+                lines.extend(_fx_dialogue_lines(kara_sub, rst, pw, ph, S, fx2,
+                    lambda kind: body_for(kind, True, kf_scale), green=False, base_tags=lead,
+                    kara=kara, kara_sec=kara_sec))
             else:
-                # 非花字：lead + 轨道布局标签 + 正文
-                lay = _track_layout_tags(rst, sub, pw, ph, S, max(0.1, float(sub.get("end") or 0) - float(sub.get("start") or 0)))
+                lay = _track_layout_tags(rst, kara_sub, pw, ph, S, span - delay)
                 lay_block = ("{" + lay + "}") if (lay and not ov) else ""
                 if kara:
                     # 非花字也走 KTV 双层：\kf 唱前=\2c 唱过=\1c。唱前=主色白+原描边，唱过=secondary 高亮
@@ -1309,12 +1347,13 @@ def build_ass(project, green=False):
                     fc = _ass_color(rst.get("color") or st.get("primary"), "ffffff")
                     ow = int(round((int(rst.get("outlineWidth") or st.get("outlineWidth") or 3)) * S))
                     lines.append("Dialogue: 0,%s,%s,Default,,0,0,0,,%s{\\bord%d\\2c%s\\1c%s}%s\n" % (
-                        start, end, lead + lay_block, ow, oc, kara_sec, body_for("stroke")))
+                        kstart, vend, lead + lay_block, ow, oc, kara_sec, body_for("stroke", True, kf_scale)))
                     lines.append("Dialogue: 1,%s,%s,Default,,0,0,0,,%s{\\bord%d\\3c%s\\2c%s\\1c%s}%s\n" % (
-                        start, end, lead + lay_block, ow, oc, fc, kara_sec, body_for("fill")))
+                        kstart, vend, lead + lay_block, ow, oc, fc, kara_sec, body_for("fill", True, kf_scale)))
                 else:
                     body = lead + lay_block + (ov + _ass_escape(sub.get("text", "")))
-                    lines.append("Dialogue: 0,%s,%s,Default,,0,0,0,,%s\n" % (start, end, body))
+                    lines.append("Dialogue: 0,%s,%s,Default,,0,0,0,,%s\n" % (kstart, vend, body))
+
         return len(lines)
 
     # 多轨：主轨 + 额外轨。未开启 multiTrack 时仅主轨，行为与旧版一致。
