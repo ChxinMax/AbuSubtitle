@@ -1234,7 +1234,7 @@ def build_ass(project, green=False):
         for idx, sub in enumerate(subs or []):
             if excluded is not None and idx in excluded:
                 continue
-            # 变色时机：行级 karaDelay 优先，回退到 style.karaokeDelay；hold 唱完后停留
+            # 变色时机：行级 karaDelay / karaHold 优先，回退到 style.karaokeDelay / karaokeHold；hold 唱完后停留
             raw_start = float(sub.get("start") or 0)
             raw_end = float(sub.get("end") or raw_start)
             span = max(0.001, raw_end - raw_start)
@@ -1245,8 +1245,11 @@ def build_ass(project, green=False):
                 delay = max(0.0, min(span - 0.001, float(raw_delay or 0)))
             except (TypeError, ValueError):
                 delay = 0.0
+            raw_hold = sub.get("karaHold")
+            if raw_hold is None:
+                raw_hold = rst.get("karaokeHold", st.get("karaokeHold", 0))
             try:
-                hold = max(0.0, float(rst.get("karaokeHold", st.get("karaokeHold", 0)) or 0))
+                hold = max(0.0, float(raw_hold or 0))
             except (TypeError, ValueError):
                 hold = 0.0
             start = _ass_time(raw_start)
