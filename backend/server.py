@@ -252,6 +252,14 @@ def task_update(tid, **fields):
     os.replace(tmp, p)
 
 
+# 导出并发限流：本机同时跑多个 ffmpeg 会抢 CPU/GPU 且可能 OOM，
+# 用信号量限制同时渲染的导出任务数；超出的任务排队，状态为 queued 并显示排队位置。
+MAX_CONCURRENT_EXPORTS = 2
+_export_sem = threading.Semaphore(MAX_CONCURRENT_EXPORTS)
+_export_queue_lock = threading.Lock()
+_export_queue = []  # 等待中的 taskId（仅供状态展示，实际排队由信号量阻塞实现）
+
+
 def task_get(tid):
     p = _task_path(tid)
     if not p or not os.path.isfile(p):
@@ -277,7 +285,7 @@ def task_recover():
             p = os.path.join(TASKS_DIR, fn)
             with open(p, "r", encoding="utf-8") as f:
                 t = json.load(f)
-            if t.get("status") in ("running", "pending"):
+            if t.get("status") in ("running", "pending", "queued"):
                 t["status"] = "interrupted"
                 t["error"] = "服务重启，任务中断，可重新提交"
                 t["updatedAt"] = int(time.time() * 1000)
@@ -2890,16 +2898,28 @@ class Handler(BaseHTTPRequestHandler):
             project = load_project_file(pp)
             tid = task_create("video_export", {"projectId": pid, "mode": mode})
             _mlabel = {"green": "绿幕", "solid": "纯色背景", "transparent_mov": "透明"}.get(mode, "烧录")
-            task_update(tid, status="running", label="准备渲染 " + _mlabel + " MP4")
+            # 先入队并显示排队位置；worker 拿到信号量后才转 running
+            with _export_queue_lock:
+                _export_queue.append(tid)
+                queue_pos = len(_export_queue)
+            task_update(tid, status="queued", progress=0,
+                        label=("排队中·第 %d 位" % queue_pos) if queue_pos > 1 else "准备渲染 " + _mlabel + " MP4")
 
             def worker(tid=tid, project=project, mode=mode, bg=bg):
                 def prog(pct, label):
                     task_update(tid, progress=pct, label=label)
                 try:
+                    _export_sem.acquire()  # 限流：最多 MAX_CONCURRENT_EXPORTS 个渲染并发
+                    with _export_queue_lock:
+                        if tid in _export_queue:
+                            _export_queue.remove(tid)
+                    task_update(tid, status="running", label="开始渲染 " + _mlabel + " MP4")
                     res = render_video_core(project, mode, prog, bg=bg)
                     task_update(tid, status="done", progress=100, label="渲染完成", result=res)
                 except Exception as e:
                     task_update(tid, status="error", label="渲染失败", error=str(e)[:400])
+                finally:
+                    _export_sem.release()  # 无论成败都释放槽位，避免后续任务永久排队
             threading.Thread(target=worker, daemon=True).start()
             self._json({"ok": True, "taskId": tid})
             return
