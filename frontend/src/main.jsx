@@ -33,26 +33,30 @@ function useHashRoute() {
   return [route, go];
 }
 
+// 侧边栏导航：tone 决定图标色调，tag 是右侧小标签，help 触发帮助弹窗，focus 跳导出中心并定位区块
 const NAV = [
   { group: '创作中心', items: [
-    { path: '/AbuSubtitle', icon: '⌂', label: '工作台首页' },
-    { path: '/new', icon: '＋', label: '新建项目' },
-    { path: '/asr', icon: '◎', label: '字幕识别' },
+    { path: '/AbuSubtitle', icon: '⌂', label: '工作台首页', tone: 'amber' },
+    { path: '/new',        icon: '＋', label: '新建项目',   tone: 'amber' },
+    { path: '/asr',        icon: '◎', label: '字幕识别',   tone: 'blue', tag: 'AI' },
   ]},
   { group: '字幕工作台', items: [
-    { path: '/editor', icon: '▤', label: '字幕编辑器', blank: true },
-    { path: '/qc', icon: '✓', label: '质检 QC' },
-    { path: '/bilingual', icon: '文', label: '双语翻译' },
-    { path: '/review', icon: '审', label: '审阅批注' },
-    { path: '/projects', icon: '▣', label: '工程库' },
-    { path: '/export', icon: '⇩', label: '导出中心' },
+    { path: '/editor',    icon: '▤', label: '字幕编辑器', tone: 'blue',  blank: true },
+    { path: '/qc',        icon: '✓', label: '质检 QC',    tone: 'green', tag: 'QC' },
+    { path: '/bilingual', icon: '文', label: '双语翻译',   tone: 'violet' },
+    { path: '/review',    icon: '审', label: '审阅批注',   tone: 'cyan' },
+    { path: '/projects',  icon: '▣', label: '工程库',     tone: 'amber' },
+    { path: '/export',    icon: '⇩', label: '导出中心',   tone: 'amber', tag: '22' },
   ]},
   { group: '输出', items: [
-    { path: '/live', icon: '●', label: '实时直播字幕' },
-    { path: '/output', icon: '◉', label: '输出窗口 / OBS' },
+    { path: '/live',   icon: '●', label: '实时直播字幕', tone: 'green' },
+    { path: '/output', icon: '◉', label: '输出窗口 / OBS', tone: 'blue' },
   ]},
-  { group: '系统', items: [
-    { path: '/help', icon: '?', label: '帮助' },
+  { group: '系统运维', items: [
+    { icon: '◈', label: '系统诊断', tone: 'cyan',   help: 'diagnostics' },
+    { icon: '⛃', label: '数据备份', tone: 'violet', focus: 'backup' },
+    { icon: '≡', label: '任务中心', tone: 'green',  focus: 'tasks' },
+    { path: '/help', icon: '?', label: '帮助', tone: 'amber' },
   ]},
 ];
 
@@ -538,26 +542,31 @@ function Shell({ go, children }) {
   const active = '/' + (route.split('/').filter(Boolean)[0] || 'AbuSubtitle');
   // 「字幕编辑器」是工具入口：点它新建干净的空白工程，而不是恢复最近工程。
   // 继续上次编辑请走「工程库」或首页「最近工程」。
+  // help 走帮助弹窗事件；focus 先跳导出中心再滚动定位；blank 新建空白工程。
   const activateNav = (it) => {
+    if (it.help) { window.dispatchEvent(new CustomEvent('abusub:help', { detail: it.help })); return; }
+    if (it.focus) { sessionStorage.setItem('abusub.focus', it.focus); go('/export'); return; }
     if (it.blank) { createProject('未命名工程'); return; }
     go(it.path);
   };
   return (
     <div className={'app ' + (collapsed ? 'collapsed' : '')}>
       <aside className="rail">
-        <div className="brand" onClick={() => go('/AbuSubtitle')}>
+        <div className="brand" onClick={() => go('/AbuSubtitle')} title="返回工作台首页">
           <span className="logo">A</span>
-          {!collapsed && <span className="brand-txt">AbuSubtitle<small>影视级字幕工作站</small></span>}
+          {!collapsed && <span className="brand-txt">AbuSubtitle<small>工业级字幕工作站 · v2.1</small></span>}
         </div>
         <button className="fold" onClick={() => setCollapsed(c => !c)} title="折叠/展开导航">{collapsed ? '»' : '«'}</button>
         <nav>
           {NAV.map(g => (
             <div className="nav-group" key={g.group}>
               {!collapsed && <div className="nav-title">{g.group}</div>}
-              {g.items.map(it => (
-                <button key={it.path} className={'nav-item ' + (active === it.path ? 'on' : '')}
+              {g.items.map((it, idx) => (
+                <button key={it.path || it.label} className={'nav-item tone-' + (it.tone || 'amber') + (active && active === it.path ? ' on' : '')}
                   onClick={() => activateNav(it)} title={it.blank ? '新建空白工程并打开编辑器' : it.label}>
-                  <span className="nav-ico">{it.icon}</span>{!collapsed && <span>{it.label}</span>}
+                  <span className="nav-ico">{it.icon}</span>
+                  {!collapsed && <span className="nav-label">{it.label}</span>}
+                  {!collapsed && it.tag && <span className="nav-tag">{it.tag}</span>}
                 </button>
               ))}
             </div>
@@ -716,6 +725,8 @@ function StudioFrame({ project, dirty, mode, onModeChange, go, health, left, rig
       case 'help:log': openHelp('log'); break;
       case 'help:version': openHelp('version'); break;
       case 'help:diagnostics': openHelp('diagnostics'); break;
+      case 'focus:backup': sessionStorage.setItem('abusub.focus', 'backup'); go('/export'); break;
+      case 'focus:tasks': sessionStorage.setItem('abusub.focus', 'tasks'); go('/export'); break;
       case 'new': createProject('未命名工程'); break;
       case 'save': if (onSave) onSave(); break;
       case 'saveas': if (onSaveAs) onSaveAs(); break;
@@ -763,7 +774,11 @@ function StudioFrame({ project, dirty, mode, onModeChange, go, health, left, rig
       ['导出中心', '/export'],
       ['批量导出', '/export'],
       '-',
+      ['数据备份与恢复', 'focus:backup'],
+      ['任务中心（队列 / 重试）', 'focus:tasks'],
+      '-',
       ['项目管理', '/projects'],
+      ['系统诊断', 'help:diagnostics'],
       ['返回首页', '/AbuSubtitle'],
     ] },
     { label: '编辑', items: [

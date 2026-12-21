@@ -363,6 +363,14 @@ export function ExportCenter() {
     api.formats().then(list => { if (list?.length) { setBackendFormats(list); setExportEngine('后端引擎'); } })
       .catch(() => setExportEngine('离线降级'));
   }, []);
+  // 侧边栏「系统运维」组的 focus 直达：跳到这里后滚动到对应区块
+  useEffect(() => {
+    const target = sessionStorage.getItem('abusub.focus');
+    if (!target) return;
+    sessionStorage.removeItem('abusub.focus');
+    const el = document.getElementById('focus-' + target);
+    if (el) setTimeout(() => el.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
+  }, []);
   const p = project;
   const legacyExporters = (window.ABS && window.ABS.Formats && window.ABS.Formats.exporters) || {};
   const exporters = backendFormats.length
@@ -544,7 +552,7 @@ export function ExportCenter() {
         </> : <div className="hint-block">存储统计加载中…</div>}
       </div>
 
-      <div className="sec-title" style={{ marginTop: 26 }}>任务中心 <span className="count">导出队列 · 可重试 / 取消</span></div>
+      <div id="focus-tasks" className="sec-title" style={{ marginTop: 26, scrollMarginTop: 16 }}>任务中心 <span className="count">导出队列 · 可重试 / 取消</span></div>
       <div className="panel">
         <div className="review-toolbar"><button className="btn mini" onClick={loadTasks}>刷新任务列表</button></div>
         {tasks.length ? <div className="task-list">
@@ -560,7 +568,7 @@ export function ExportCenter() {
         </div> : <div className="hint-block">暂无渲染任务。视频成片提交后会出现在这里。</div>}
       </div>
 
-      <div className="sec-title" style={{ marginTop: 26 }}>数据备份与恢复 <span className="count">工业级可恢复性</span></div>
+      <div id="focus-backup" className="sec-title" style={{ marginTop: 26, scrollMarginTop: 16 }}>数据备份与恢复 <span className="count">工业级可恢复性</span></div>
       <div className="panel">
         <div className="review-toolbar">
           <label>备份范围 <select value={backupScope} onChange={e => setBackupScope(e.target.value)}>
