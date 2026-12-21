@@ -128,9 +128,12 @@ BUNDLED_FONTS = {
     "Source Han Sans SC": "SourceHanSansSC-Regular.otf",
     "思源宋体 CN": "SourceHanSerifCN-Regular.otf",
     "Source Han Serif CN": "SourceHanSerifCN-Regular.otf",
+    # 书法/手写体（SIL OFL 1.1）：字库内部族名为英文，ASS 必须用真实族名
+    "Zhi Mang Xing": "ZhiMangXing-Regular.ttf",
+    "LXGW WenKai TC": "LXGWWenKai-TC-Regular.ttf",
 }
 # 内置字体对外展示的规范族名（下拉框/别名判断用）
-BUNDLED_FAMILIES = ["思源黑体", "思源宋体 CN"]
+BUNDLED_FAMILIES = ["思源黑体", "思源宋体 CN", "Zhi Mang Xing", "LXGW WenKai TC"]
 
 
 def bundled_font_rel():
@@ -327,6 +330,9 @@ _FONT_ALIASES = {
     "dengxian": {"dengxian", "等线"},
     "consolas": {"consolas"},
     "arial": {"arial"},
+    # 内置书法体的中文别名：用户可能填中文名，映射到真实英文族名
+    "zhi mang xing": {"zhi mang xing", "志莽行书"},
+    "lxgw wenkai tc": {"lxgw wenkai tc", "霞鹜文楷", "霞鹜文楷 tc"},
 }
 
 
@@ -337,10 +343,19 @@ def font_installed(norm_name, installed_lower):
     return bool(aliases & installed_lower)
 
 
+# 内置书法体中文别名 -> 字库内部真实族名（ASS/libass 只认后者）
+_BUNDLED_ALIAS_TO_CANON = {
+    "志莽行书": "Zhi Mang Xing",
+    "霞鹜文楷": "LXGW WenKai TC",
+    "霞鹜文楷 tc": "LXGW WenKai TC",
+}
+
+
 def normalize_font(value, default=_DEFAULT_FONT):
     """把任意字体值规范化成单个 ASS Fontname。
     - 复合 CSS 字体串（"SimSun, serif"）取第一段，避免逗号破坏 ASS Style 行结构
     - CSS 通用族名映射成具体字体名
+    - 内置书法体中文别名映射成字库真实族名
     - 去引号、去首尾空白
     """
     if not value:
@@ -348,7 +363,10 @@ def normalize_font(value, default=_DEFAULT_FONT):
     s = str(value).split(",")[0].strip().strip('"').strip("'").strip()
     if not s:
         return default
-    return _FONT_GENERIC_MAP.get(s.lower(), s)
+    key = s.lower()
+    if key in _BUNDLED_ALIAS_TO_CANON:
+        return _BUNDLED_ALIAS_TO_CANON[key]
+    return _FONT_GENERIC_MAP.get(key, s)
 
 
 def list_system_fonts():

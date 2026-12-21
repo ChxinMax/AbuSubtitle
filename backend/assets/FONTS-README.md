@@ -10,14 +10,24 @@
 | SourceHanSansSC-Bold.otf | 思源黑体 / Source Han Sans SC | Bold | SIL OFL 1.1 |
 | SourceHanSerifCN-Regular.otf | 思源宋体 CN / Source Han Serif CN | Regular | SIL OFL 1.1 |
 | SourceHanSerifCN-Bold.otf | 思源宋体 CN / Source Han Serif CN | Bold | SIL OFL 1.1 |
+| ZhiMangXing-Regular.ttf | 志莽行书 / Zhi Mang Xing | Regular | SIL OFL 1.1 |
+| LXGWWenKai-TC-Regular.ttf | 霞鹜文楷 / LXGW WenKai TC | Regular | SIL OFL 1.1 |
 
 思源黑体 / 思源宋体由 Adobe 与 Google 联合发布，采用 **SIL Open Font License 1.1**，允许自由使用、嵌入、再分发（含商业用途），无需付费。完整许可证见上级目录 `OFL-SourceHan.txt`。
+
+志莽行书（钟齐志莽行书）由上海钟齐字库根据书法家韦志莽先生的毛笔书法开发，经 Google Fonts 以 **SIL OFL 1.1** 发布；许可证见 `OFL-ZhiMangXing.txt`。
+
+霞鹜文楷由 LXGW 基于 FONTWORKS 的 Klee One 衍生扩展，采用 **SIL OFL 1.1**；此处收录 TC 版（22402 字，简体常用字完整覆盖），许可证见 `OFL-LXGWWenKai.txt`。
+
+> 注：这两款书法体字库内部族名是英文（`Zhi Mang Xing` / `LXGW WenKai TC`），ASS 与工程里都用真实族名；"志莽行书""霞鹜文楷"是界面显示别名。
 
 ## 为什么内置
 
 工程文件里只记录字体**名称**（如 `思源黑体`），不记录字体文件本身。换一台没装该字体的电脑，libass 会静默回退到系统默认字体，导致导出与预览不一致。
 
-内置字体库随软件分发，导出时通过 ffmpeg 的 `fontsdir` 参数指向本目录，即使目标电脑未安装思源字体，也能正确渲染——因为字体文件就在这里。
+内置字体库随软件分发，导出时通过 ffmpeg 的 `fontsdir` 参数指向本目录，即使目标电脑未安装这些字体，也能正确渲染——因为字体文件就在这里。
+
+> 字体文件来源：思源字体从系统字体目录复制；志莽行书取自 Google Fonts 官方（fonts.gstatic.com）；霞鹜文楷取自 Google Fonts 官方托管的 TC 版本。全部为 SIL OFL 1.1，可商用、可嵌入、可随软件分发。
 
 ## 商业字体说明
 

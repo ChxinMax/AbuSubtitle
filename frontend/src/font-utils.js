@@ -33,7 +33,9 @@ export function normalizeFont(value, fallback = DEFAULT_FONT) {
   if (!value) return fallback;
   const first = String(value).split(',')[0].trim().replace(/^["']|["']$/g, '').trim();
   if (!first) return fallback;
-  return FONT_GENERIC_MAP[first.toLowerCase()] || first;
+  const key = first.toLowerCase();
+  if (BUNDLED_ALIAS_TO_CANON[key]) return BUNDLED_ALIAS_TO_CANON[key];
+  return FONT_GENERIC_MAP[key] || first;
 }
 
 // 字体中文友好名（用于下拉显示，value 仍是真实字体名）
@@ -48,6 +50,16 @@ export const FONT_LABELS = {
   'Arial': 'Arial',
   'Calibri': 'Calibri',
   'Times New Roman': 'Times New Roman',
+  // 内置书法体：value 用真实族名，显示中文友好名
+  'Zhi Mang Xing': '志莽行书 · 内置',
+  'LXGW WenKai TC': '霞鹜文楷 · 内置',
+};
+
+// 内置书法体中文别名 -> 字库真实族名（与后端 _BUNDLED_ALIAS_TO_CANON 一致）
+const BUNDLED_ALIAS_TO_CANON = {
+  '志莽行书': 'Zhi Mang Xing',
+  '霞鹜文楷': 'LXGW WenKai TC',
+  '霞鹜文楷 tc': 'LXGW WenKai TC',
 };
 
 /** 字体的显示名：中文友好名优先，未收录的原样显示；系统默认单独标注。 */
@@ -68,6 +80,8 @@ const FONT_ALIASES = {
   'dengxian': ['dengxian', '等线'],
   'consolas': ['consolas'],
   'arial': ['arial'],
+  'zhi mang xing': ['zhi mang xing', '志莽行书'],
+  'lxgw wenkai tc': ['lxgw wenkai tc', '霞鹜文楷', '霞鹜文楷 tc'],
 };
 
 /** 判断字体是否属于内置字体库（随软件分发，换电脑不丢）。 */
