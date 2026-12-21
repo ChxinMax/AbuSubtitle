@@ -1020,6 +1020,32 @@ def _ass_escape(text):
     return str(text or "").replace("\\", "/").replace("{", "(").replace("}", ")").replace("\n", " ")
 
 
+def _karaoke_body(text, words, render_word):
+    r"""按原文顺序拼 \kf 逐字段；原文里的空格/标点不属于任何 syllable，作为普通字符保留。
+    老逻辑只遍历 syllables，导致「哀牢叠翠 龙川江长」导出成「哀牢叠翠龙川江长」。"""
+    chars = list(str(text or ""))
+    out = []
+    ci = 0
+    for w in words or []:
+        wt = str(w.get("text") or "")
+        if not wt:
+            continue
+        # 先吐出原文中不属于逐字单元的字符（空格、标点）
+        while ci < len(chars) and "".join(chars[ci:ci + len(wt)]) != wt:
+            out.append(_ass_escape(chars[ci]))
+            ci += 1
+        if ci < len(chars) and "".join(chars[ci:ci + len(wt)]) == wt:
+            out.append(render_word(w))
+            ci += len(wt)
+        else:
+            # 逐字文本与原文对不上时仍然输出该字，避免丢字
+            out.append(render_word(w))
+    while ci < len(chars):
+        out.append(_ass_escape(chars[ci]))
+        ci += 1
+    return "".join(out)
+
+
 def project_canvas(project):
     """返回工程画布 (w, h)。新版读 settings.canvas，旧版回退 resolution 字符串，默认 1920x1080。"""
     s = project.get("settings") or {}
@@ -1310,12 +1336,11 @@ def build_ass(project, green=False):
             def body_for(kind, kara_on=True, scale=1.0):
                 # 填充层与描边层都用 \kf，保证填充+描边同步平滑扫光；scale 把字时长压进变色窗口
                 if kara_on and kara and kind in ("fill", "stroke"):
-                    b = ov
-                    for w in words:
+                    def _render_word(w):
                         wd = max(0.001, (float(w.get("end") or 0) - float(w.get("start") or 0)))
                         dur = max(1, int(round(wd * 100 * scale)))
-                        b += "{\\kf%d}%s" % (dur, _ass_escape(w.get("text")))
-                    return b
+                        return "{\\kf%d}%s" % (dur, _ass_escape(w.get("text")))
+                    return ov + _karaoke_body(sub.get("text", ""), words, _render_word)
                 return ov + _ass_escape(sub.get("text", ""))
 
             # 延迟期间：先出白字（无扫色标签），从行首持续到变色起点
