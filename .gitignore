@@ -31,3 +31,6 @@ _*.png
 Thumbs.db
 desktop.ini
 .DS_Store
+
+# ===== 本次审查的可回滚清理备份（确认无误后可整个删除）=====
+.audit_trash_20261221/
