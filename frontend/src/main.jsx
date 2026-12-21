@@ -971,7 +971,32 @@ function SylStrip({ s, onSylDown, onGapDown, dragK, dragGap }) {
   })}</span>;
 }
 
-function Timeline({ subtitles = [], time = 0, duration = 0, onSeek, fps = 30, live = false, waveform = null, onRegion = null, filmstrip = [], onAddTrack = null, tracks = [], activeTrackId = '__main__', onSelectTrack = null, onClipSelect = null, onClipChange = null, onSylChange = null, onClipCut = null, onClipMove = null, onKaraDelayChange = null, karaDelayDefault = 0, onKaraHoldChange = null, karaHoldDefault = 0, tool = 'select', setTool = null, spectrum = null, meter = 0, seekDisabled = false, onUndo = null, canUndo = false, onRedo = null, canRedo = false }) {
+// 变色时机青色三段带：左浅=预留变色前(karaDelay)，中青=变色过程，右浅=变色后停留(karaHold)。
+// 三段按占句长的比例铺满块宽：delay : (句长-delay-hold) : hold。
+// 左浅/中青交界可拖 → 调 delay；中青/右浅交界可拖 → 调 hold。
+function KaraBand({ s, delay, hold, onDelayDown, onHoldDown, dragEdge }) {
+  const span = Math.max(0.001, Number(s.end) - Number(s.start));
+  const d = Math.max(0, Math.min(span, Number(delay) || 0));
+  const h = Math.max(0, Math.min(span - d, Number(hold) || 0));
+  const mid = Math.max(0.001, span - d - h);
+  const pct = (v) => (v / span * 100);
+  return <span className="tl-kara-band" onMouseDown={e => e.stopPropagation()}>
+    <i className="tl-kara-seg pre" style={{ width: pct(d) + '%' }}
+      title={'预留变色前 ' + d.toFixed(2) + 's\n歌词出现后先保持白色，到变色起点才开始扫色'} />
+    <i className="tl-kara-seg sweep" style={{ width: pct(mid) + '%' }}
+      title={'变色过程 ' + mid.toFixed(2) + 's\n按逐字时间依次点亮'} />
+    <i className="tl-kara-seg post" style={{ width: pct(h) + '%' }}
+      title={'全部变色后停留 ' + h.toFixed(2) + 's\n扫色完成后保持高亮多久再消失'} />
+    {onDelayDown && <i className={'tl-kara-edge left' + (dragEdge === 'delay' ? ' active' : '')}
+      style={{ left: pct(d) + '%' }} title={'预留变色前 ' + d.toFixed(2) + 's\n拖动调整变色起点（往右=白色保持更久）'}
+      onMouseDown={e => onDelayDown(e)} />}
+    {onHoldDown && <i className={'tl-kara-edge right' + (dragEdge === 'hold' ? ' active' : '')}
+      style={{ left: pct(d + mid) + '%' }} title={'变色后停留 ' + h.toFixed(2) + 's\n拖动调整停留时长（往右=停留更短）'}
+      onMouseDown={e => onHoldDown(e)} />}
+  </span>;
+}
+
+function Timeline({ subtitles = [], time = 0, duration = 0, onSeek, fps = 30, live = false, waveform = null, onRegion = null, filmstrip = [], onAddTrack = null, tracks = [], activeTrackId = '__main__', selectedId = null, onSelectTrack = null, onClipSelect = null, onClipChange = null, onSylChange = null, onClipCut = null, onClipMove = null, onKaraDelayChange = null, karaDelayDefault = 0, onKaraHoldChange = null, karaHoldDefault = 0, tool = 'select', setTool = null, spectrum = null, meter = 0, seekDisabled = false, onUndo = null, canUndo = false, onRedo = null, canRedo = false }) {
   const dur = Math.max(1, duration || 0);
   const [drag, setDrag] = React.useState(null);      // 拖拽选区 {a,b}
   const [clipDrag, setClipDrag] = React.useState(null); // 字幕块拖拽预览 {id,trackId,start,end}
@@ -990,7 +1015,8 @@ function Timeline({ subtitles = [], time = 0, duration = 0, onSeek, fps = 30, li
   // 轨道高度默认自动填满时间轴：拉高时间轴 → 每行变高 → 字幕块起止手柄变大好拖
   const [rowOverride, setRowOverride] = React.useState(null); // null=自动填满
   const autoRowH = Math.max(34, Math.min(240, Math.floor((viewportH - 52) / Math.max(1, tracks.length + 1))));
-  const rowH = rowOverride != null ? rowOverride : autoRowH;
+  // 选中某句时把行高提到至少 72px，让整句/变色青带/逐字三层都清晰；未选中保持紧凑自动高
+  const rowH = rowOverride != null ? rowOverride : (selectedId ? Math.max(72, autoRowH) : autoRowH);
   const setRowH = (updater) => setRowOverride(prev => {
     const cur = prev != null ? prev : autoRowH;
     const next = typeof updater === 'function' ? updater(cur) : updater;
@@ -1349,7 +1375,7 @@ function Timeline({ subtitles = [], time = 0, duration = 0, onSeek, fps = 30, li
     window.addEventListener('mousemove', move);
     window.addEventListener('mouseup', up);
   };
-  // 变色起点小箭头：拖动设置这一行从句首多少秒后开始变色（0=出现即唱，整句默认取 style.karaokeDelay）
+  // 青带左边界：往右拖=预留变色前更久（delay 增大，0=出现即唱，整句默认取 style.karaokeDelay）
   const beginKaraDelayDrag = (e, s, trackId) => {
     if (e.button !== 0 || !onKaraDelayChange) return;
     e.stopPropagation(); e.preventDefault();
@@ -1371,21 +1397,13 @@ function Timeline({ subtitles = [], time = 0, duration = 0, onSeek, fps = 30, li
   };
   const karaDelayOf = (s) => karaDelayDrag && karaDelayDrag.id === s.id
     ? karaDelayDrag.delay : Math.max(0, Number(s.karaDelay ?? karaDelayDefault) || 0);
-  const karaMarker = (s, trackId) => {
-    const span = Math.max(0.001, (s.end || 0) - (s.start || 0));
-    const left = Math.max(0, Math.min(100, karaDelayOf(s) / span * 100));
-    return <i className={'tl-kara-marker' + (karaDelayDrag && karaDelayDrag.id === s.id ? ' on' : '')}
-      style={{ left: left + '%' }}
-      title={'变色起点：' + karaDelayOf(s).toFixed(2) + 's\n拖动设置这一行从第几秒开始变色（0=出现即唱）'}
-      onMouseDown={e => beginKaraDelayDrag(e, s, trackId)} />;
-  };
-  // 消失时机小箭头：拖动设置这一行唱完后停留多少秒再消失（0=唱完立即消失，默认取 style.karaokeHold）
+  // 青带右边界：往左拖=停留更久（右浅段变宽），往右拖=停留更短。hold 是句末之后的停留。
   const beginHoldDrag = (e, s, trackId) => {
     if (e.button !== 0 || !onKaraHoldChange) return;
     e.stopPropagation(); e.preventDefault();
     const origHold = Math.max(0, Number(s.karaHold ?? karaHoldDefault) || 0);
     const t0 = timeAt(e.clientX);
-    const compute = (cx) => Math.max(0, Math.min(30, snapT(timeAt(cx) - t0 + origHold)));
+    const compute = (cx) => Math.max(0, Math.min(10, snapT(origHold - (timeAt(cx) - t0))));
     const move = (ev) => setKaraHoldDrag({ id: s.id, trackId, hold: compute(ev.clientX) });
     const up = (ev) => {
       window.removeEventListener('mousemove', move);
@@ -1400,12 +1418,13 @@ function Timeline({ subtitles = [], time = 0, duration = 0, onSeek, fps = 30, li
   };
   const karaHoldOf = (s) => karaHoldDrag && karaHoldDrag.id === s.id
     ? karaHoldDrag.hold : Math.max(0, Number(s.karaHold ?? karaHoldDefault) || 0);
-  const holdMarker = (s, trackId) => {
-    const h = karaHoldOf(s);
-    return <i className={'tl-hold-marker' + (h > 0 ? ' on' : '') + (karaHoldDrag && karaHoldDrag.id === s.id ? ' dragging' : '')}
-      title={'消失时机：唱完后停留 ' + h.toFixed(2) + 's 再消失\n拖动设置这一行的停留时长（0=唱完立即消失）'}
-      onMouseDown={e => beginHoldDrag(e, s, trackId)} />;
-  };
+  // 一行的青色三段带：delay/hold 取拖拽预览值；两个交界手柄分别调 delay 与 hold
+  const karaBand = (s, trackId) => <KaraBand s={s}
+    delay={karaDelayOf(s)} hold={karaHoldOf(s)}
+    dragEdge={karaDelayDrag && karaDelayDrag.id === s.id ? 'delay'
+      : (karaHoldDrag && karaHoldDrag.id === s.id ? 'hold' : null)}
+    onDelayDown={onKaraDelayChange ? (e => beginKaraDelayDrag(e, s, trackId)) : null}
+    onHoldDown={onKaraHoldChange ? (e => beginHoldDrag(e, s, trackId)) : null} />;
   const sylPreview = (s) => (sylDrag && sylDrag.id === s.id) ? sylDrag : (gapDrag && gapDrag.id === s.id ? gapDrag : null);
   const clipStyle = (s) => {
     const d = clipDrag && clipDrag.id === s.id ? clipDrag : null;
@@ -1463,16 +1482,15 @@ function Timeline({ subtitles = [], time = 0, duration = 0, onSeek, fps = 30, li
         <div className={'tl-track-label' + (activeTrackId === '__main__' ? ' on' : '')} style={{ height: rowH + 'px' }} onMouseDown={e => e.stopPropagation()} onClick={() => onSelectTrack && onSelectTrack('__main__')}>主字幕</div>
         <div className={'tl-track' + (clipDrag && clipDrag.targetTrack === '__main__' && clipDrag.trackId !== '__main__' ? ' drop-target' : '')} data-track-id="__main__" style={{ height: rowH + 'px' }} onMouseDown={e => e.stopPropagation()} onClick={() => onSelectTrack && onSelectTrack('__main__')}>
           {subtitles.filter(isPunched).map(s => <div key={s.id} role="button" tabIndex={0}
-            className={'tl-clip ' + (time >= s.start && time <= s.end ? 'on' : '') + (clipDrag && clipDrag.id === s.id ? ' dragging' : '')}
+            className={'tl-clip ' + (time >= s.start && time <= s.end ? 'on' : '') + (clipDrag && clipDrag.id === s.id ? ' dragging' : '') + (activeTrackId === '__main__' && selectedId === s.id ? ' expanded' : '')}
             style={clipStyle(s)}
-            title={(s.speaker ? s.speaker + ' · ' : '') + s.text + '\n拖动中间移动 · 拖左右边缘伸缩 · 拖蓝字块调时长 · 拖字间红空隙调停顿 · 左上箭头设变色起点 · 右上箭头设消失时机 · 双击剪断'}
+            title={(s.speaker ? s.speaker + ' · ' : '') + s.text + '\n拖动中间移动 · 拖左右边缘伸缩 · 拖青带左右边界设变色时机 · 拖蓝字块调时长 · 拖字间红空隙调停顿 · 双击剪断'}
             onMouseDown={e => beginClipDrag(e, s, '__main__')}
             onDoubleClick={e => { e.stopPropagation(); if (onClipCut) onClipCut('__main__', s.id); }}
             onClick={e => { e.stopPropagation(); onClipSelect && onClipSelect('__main__', s.id); }}>
             <span className="tl-clip-handle left"></span>
             <span className="tl-clip-label"><b>{s.text}</b></span>
-            {karaMarker(s, '__main__')}
-            {holdMarker(s, '__main__')}
+            {karaBand(s, '__main__')}
             <SylStrip s={sylPreview(s) ? { ...s, ...sylPreview(s) } : s}
               dragK={sylPreview(s) ? sylPreview(s).k : null}
               dragGap={gapDrag && gapDrag.id === s.id ? gapDrag.gap : null}
@@ -1492,16 +1510,15 @@ function Timeline({ subtitles = [], time = 0, duration = 0, onSeek, fps = 30, li
             <div className={'tl-extra-lane' + (on ? ' on' : '') + (clipDrag && clipDrag.targetTrack === t.id && clipDrag.trackId !== t.id ? ' drop-target' : '')} data-track-id={t.id} style={{ top: top + 'px', height: rowH + 'px' }}
               onMouseDown={e => e.stopPropagation()} onClick={() => onSelectTrack && onSelectTrack(t.id)}>
               {(t.subs || []).filter(isPunched).map(s => <div key={s.id} role="button" tabIndex={0}
-                className={'tl-extra-clip' + (clipDrag && clipDrag.id === s.id ? ' dragging' : '')}
+                className={'tl-extra-clip' + (clipDrag && clipDrag.id === s.id ? ' dragging' : '') + (activeTrackId === t.id && selectedId === s.id ? ' expanded' : '')}
                 style={clipStyle(s)}
-                title={s.text + '\n拖动中间移动 · 拖左右边缘伸缩 · 拖蓝字块调时长 · 拖字间红空隙调停顿 · 左上箭头设变色起点 · 右上箭头设消失时机 · 双击剪断'}
+                title={s.text + '\n拖动中间移动 · 拖左右边缘伸缩 · 拖青带左右边界设变色时机 · 拖蓝字块调时长 · 拖字间红空隙调停顿 · 双击剪断'}
                 onMouseDown={e => beginClipDrag(e, s, t.id)}
                 onDoubleClick={e => { e.stopPropagation(); if (onClipCut) onClipCut(t.id, s.id); }}
                 onClick={e => { e.stopPropagation(); onClipSelect && onClipSelect(t.id, s.id); }}>
                 <span className="tl-clip-handle left"></span>
                 <span className="tl-clip-label"><b>{s.text}</b></span>
-                {karaMarker(s, t.id)}
-                {holdMarker(s, t.id)}
+                {karaBand(s, t.id)}
                 <SylStrip s={sylPreview(s) ? { ...s, ...sylPreview(s) } : s}
                   dragK={sylPreview(s) ? sylPreview(s).k : null}
                   dragGap={gapDrag && gapDrag.id === s.id ? gapDrag.gap : null}
@@ -3355,7 +3372,7 @@ function Editor() {
             <input type="number" min="0" max="10" step="0.05" value={style.karaokeHold ?? 0}
               onChange={e => patchStyle({ karaokeHold: Math.max(0, Math.min(10, Number(e.target.value) || 0)) })} />
           </div>
-          <small>歌词出现后先保持白色，到「变色延迟」才开始扫色；行末扫完后再停留一段时间才消失。时间轴整句块左上黄色箭头单独改这一行的变色起点，右上青色箭头单独改这一行的消失停留。</small>
+          <small>歌词出现后先保持白色，到「变色延迟」才开始扫色；行末扫完后再停留一段时间才消失。时间轴整句块中间的青色带分三段：左浅＝预留变色前、中青＝变色过程、右浅＝变色后停留；拖左边界改这一行的变色起点，拖右边界改这一行的停留时长。点选整句块会展开三层方便操作。</small>
         </div>
         <div className="tool-section"><b>扫光色</b>
           <div className="studio-color-row"><input type="color" value={style.secondary || '#35c8ff'} onChange={e => patchStyle({ secondary: e.target.value })} /></div>
@@ -3604,7 +3621,7 @@ function Editor() {
     bottom={<Timeline subtitles={p.subtitles || []} time={time} duration={duration} fps={fps}
       waveform={waveform} filmstrip={filmstrip} onRegion={addSubFromRegion}
       tracks={(p.tracks || []).map(t => ({ ...t, subs: trackSubs(p, t) }))}
-      activeTrackId={activeTrackId}
+      activeTrackId={activeTrackId} selectedId={editId}
       onSelectTrack={id => { switchTrack(id); }}
       onClipSelect={selectClip}
       onAddTrack={() => openAddTrackDialog()}

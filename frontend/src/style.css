@@ -1441,20 +1441,25 @@ body.abusub-resizing-h,body.abusub-resizing-h *{cursor:row-resize!important;user
   background:rgba(240,180,41,.42)
 }
 .tl-clip-label{pointer-events:none}
-/* 变色起点小箭头：拖它设置这一行从第几秒开始变色（整句红色块上半区） */
-.tl-kara-marker{position:absolute;top:3px;width:12px;height:16px;transform:translateX(-50%);z-index:5;cursor:ew-resize}
-.tl-kara-marker::before{content:'';position:absolute;left:1px;top:0;width:0;height:0;border-left:5px solid transparent;border-right:5px solid transparent;border-top:8px solid rgba(255,213,74,.92)}
-.tl-kara-marker::after{content:'';position:absolute;left:5px;top:8px;width:2px;height:6px;background:rgba(255,213,74,.92)}
-.tl-kara-marker:hover::before,.tl-kara-marker.on::before{border-top-color:#fff}
-.tl-kara-marker:hover::after,.tl-kara-marker.on::after{background:#fff}
-/* 消失时机小箭头：上半区右侧，拖动设置这一行唱完后停留多久再消失（青色，区别于黄色的变色起点） */
-.tl-hold-marker{position:absolute;top:3px;right:5px;width:12px;height:16px;z-index:6;cursor:ew-resize;opacity:.45}
-.tl-hold-marker::before{content:'';position:absolute;right:1px;top:0;width:0;height:0;
-  border-left:5px solid transparent;border-right:5px solid transparent;border-top:8px solid rgba(92,220,220,.92)}
-.tl-hold-marker::after{content:'';position:absolute;right:5px;top:8px;width:2px;height:6px;background:rgba(92,220,220,.92)}
-.tl-hold-marker.on,.tl-hold-marker:hover{opacity:1}
-.tl-hold-marker.dragging::before{border-top-color:#fff}
-.tl-hold-marker.dragging::after{background:#fff}
+/* 变色时机青色三段带：左浅=预留变色前，中青=变色过程，右浅=变色后停留。铺满块宽、默认可见 */
+.tl-kara-band{position:absolute;left:2px;right:2px;top:40%;height:20%;z-index:4;display:flex;overflow:visible}
+.tl-kara-seg{height:100%;min-width:0;pointer-events:none}
+.tl-kara-seg.pre{background:rgba(255,255,255,.72);border-right:1px solid rgba(0,0,0,.25)}
+.tl-kara-seg.sweep{background:#00e5ec}
+.tl-kara-seg.post{background:rgba(255,255,255,.5);border-left:1px solid rgba(0,0,0,.18)}
+/* 两个交界手柄：加宽命中区，hover/拖动高亮 */
+.tl-kara-edge{position:absolute;top:-3px;bottom:-3px;width:10px;transform:translateX(-50%);
+  z-index:7;cursor:ew-resize;background:rgba(255,255,255,.06)}
+/* 右边界手柄整体落在带内，避免 hold=0 时贴右端被块 overflow:hidden 裁掉一半 */
+.tl-kara-edge.right{transform:translateX(-100%)}
+.tl-kara-edge::after{content:'';position:absolute;top:50%;left:50%;width:2px;height:100%;transform:translate(-50%,-50%);
+  background:rgba(0,0,0,.55);border-radius:1px}
+.tl-kara-edge.left::before,.tl-kara-edge.right::before{content:'';position:absolute;top:50%;left:50%;
+  width:0;height:0;transform:translate(-50%,-50%);border-top:4px solid rgba(0,0,0,.7);
+  border-left:3px solid transparent;border-right:3px solid transparent}
+.tl-kara-edge:hover,.tl-kara-edge.active{background:rgba(255,255,255,.28)}
+.tl-kara-edge:hover::after,.tl-kara-edge.active::after{background:#fff;width:3px}
+.tl-kara-edge:hover::before,.tl-kara-edge.active::before{border-top-color:#fff}
 
 /* ---------- 时间轴：对齐参考软件（Abu Subtitle）风格 ---------- */
 /* 绿色波形 */
@@ -1471,13 +1476,16 @@ body.abusub-resizing-h,body.abusub-resizing-h *{cursor:row-resize!important;user
 .tl-extra-clip:hover{background:#2a5fe8}
 /* 整句文字固定在上半，给逐字小块让出下半 */
 .tl-clip .tl-clip-label,.tl-extra-clip .tl-clip-label{
-  position:absolute;left:7px;right:7px;top:2px;height:58%;z-index:2;
+  position:absolute;left:7px;right:7px;top:2px;height:38%;z-index:2;
   display:flex;align-items:center;font-weight:600;line-height:1;min-width:0
 }
 .tl-clip-label b{min-width:0;max-width:100%;display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-weight:600}
 /* 逐字深蓝小块：按 syllable 时间定位；字间分界线可拖（波纹联动调时长） */
 .tl-syl-strip{position:absolute;left:2px;right:2px;bottom:2px;height:34%;z-index:3;
   background:rgba(0,0,0,.32);border-radius:2px;overflow:hidden}
+/* 选中展开时三层分区：整句文字 / 青带 / 逐字带 各有清晰高度，青带两个边界手柄加大 */
+.tl-clip.expanded .tl-kara-band,.tl-extra-clip.expanded .tl-kara-band{top:38%;height:24%;z-index:8}
+.tl-clip.expanded .tl-kara-edge,.tl-extra-clip.expanded .tl-kara-edge{width:12px}
 .tl-syl-cell{position:absolute;top:0;bottom:0;display:flex;align-items:center;justify-content:center;
   font-size:9px;line-height:1;color:#eaf1ff;background:#16307a;border-right:1px solid rgba(255,255,255,.28);
   overflow:hidden;white-space:nowrap;cursor:ew-resize;user-select:none}
