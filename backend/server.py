@@ -119,6 +119,39 @@ TEMPLATES_DIR = os.path.join(BACKEND, "data", "templates")                # 系�
 LOG_DIR = os.path.join(BACKEND, "data", "log")                             # 运行日志（帮助菜单「显示日志文件」读取）
 LOG_FILE = os.path.join(LOG_DIR, "server.log")
 STATIC_ROOT = ROOT                                                        # 静态资源根（前端 dist 或旧版）
+BUNDLED_FONT_DIR = os.path.join(BACKEND, "assets", "fonts")                # 内置字体库（随软件分发，保证换电脑导出一致）
+
+# 内置字体清单：族名 -> 文件名。SIL OFL 授权，可自由嵌入/分发。
+# 中英文族名都登记，便于 normalize_font 后的匹配；导出时通过 fontsdir 指向本目录。
+BUNDLED_FONTS = {
+    "思源黑体": "SourceHanSansSC-Regular.otf",
+    "Source Han Sans SC": "SourceHanSansSC-Regular.otf",
+    "思源宋体 CN": "SourceHanSerifCN-Regular.otf",
+    "Source Han Serif CN": "SourceHanSerifCN-Regular.otf",
+}
+# 内置字体对外展示的规范族名（下拉框/别名判断用）
+BUNDLED_FAMILIES = ["思源黑体", "思源宋体 CN"]
+
+
+def bundled_font_rel():
+    """返回内置字体目录相对 TMP_DIR 的路径（ffmpeg 的 cwd=TMP_DIR）。
+    用相对路径 + 正斜杠，避开 Windows 绝对路径里的冒号破坏 ass 滤镜解析。"""
+    return os.path.relpath(BUNDLED_FONT_DIR, TMP_DIR).replace("\\", "/")
+
+
+def ass_font_opt():
+    """ffmpeg ass 滤镜的字体目录参数；内置字体库存在时才追加。"""
+    if os.path.isdir(BUNDLED_FONT_DIR):
+        return ":fontsdir=" + bundled_font_rel()
+    return ""
+
+
+def is_bundled_font(name):
+    """字体族名是否属于内置字体（含别名）。"""
+    if not name:
+        return False
+    n = str(name).strip().lower()
+    return any(k.lower() == n for k in BUNDLED_FONTS)
 for d in (PROJECTS_DIR, MEDIA_DIR, TMP_DIR, EXPORT_DIR, VERSIONS_DIR, TASKS_DIR, LIVE_DIR, TEMPLATES_DIR, LOG_DIR):
     os.makedirs(d, exist_ok=True)
 TEMPLATES_FILE = os.path.join(TEMPLATES_DIR, "library.json")
@@ -367,8 +400,14 @@ def list_system_fonts():
         if k not in seen:
             seen.add(k)
             uniq.append(f)
-    uniq.sort(key=lambda s: (not any('\u4e00' <= ch <= '\u9fff' for ch in s), s.lower()))
-    _system_fonts_cache = uniq if uniq else list(_FONT_FALLBACK)
+    base = uniq if uniq else list(_FONT_FALLBACK)
+    # 合并内置字体（随软件分发，任何电脑都可用）：即使本机没装思源也列入，
+    # 因为导出时 fontsdir 指向内置字体库，不依赖系统安装。
+    for bf in BUNDLED_FAMILIES:
+        if bf.lower() not in {x.lower() for x in base}:
+            base.append(bf)
+    base.sort(key=lambda s: (not any('\u4e00' <= ch <= '\u9fff' for ch in s), s.lower()))
+    _system_fonts_cache = base
     return _system_fonts_cache
 
 
@@ -394,6 +433,9 @@ def check_project_fonts(project):
     missing = []
     for u in dict.fromkeys(used):  # 去重保序
         norm = normalize_font(u)
+        # 内置字体随软件走，不依赖系统安装，永不报缺失
+        if is_bundled_font(norm):
+            continue
         if not font_installed(norm, installed):
             missing.append(norm)
     return missing
@@ -1514,7 +1556,7 @@ def render_video_core(project, mode, on_progress=None, bg=None):
         fps = (project.get("settings") or {}).get("fps") or 30
         # 源视频按画布等比缩放并补边，保证烧录结果与预览/WYSIWYG 的画布一致
         fit = "scale=%d:%d:force_original_aspect_ratio=decrease,pad=%d:%d:(ow-iw)/2:(oh-ih)/2," % (pw, ph, pw, ph)
-        vf = fit + "ass=" + ass_arg
+        vf = fit + "ass=" + ass_arg + ass_font_opt()
         _bg = solid_bg_color(bg, project) if mode == "solid" else ("0x00FF00" if mode == "green" else "black")
         color_src = "color=c=%s:s=%dx%d:r=%s" % (_bg, pw, ph, fps)
         if on_progress: on_progress(25, "ffmpeg 正在编码…")
@@ -1522,7 +1564,7 @@ def render_video_core(project, mode, on_progress=None, bg=None):
         # 不用绿幕、不接原声（叠加层带原声会与底片重复）；libass 在透明底上不画字，故走抠黑底路线。
         if mode in TRANSPARENT_MODES:
             key = "colorkey=black:similarity=0.01:blend=0"
-            alpha_vf = "ass=" + ass_arg + ",format=rgba," + key
+            alpha_vf = "ass=" + ass_arg + ass_font_opt() + ",format=rgba," + key
             cmd = [ff, "-y", "-f", "lavfi", "-i", color_src, "-t", str(dur),
                    "-vf", alpha_vf + ",format=yuva444p10le",
                    "-c:v", "prores_ks", "-profile:v", "4444", "-pix_fmt", "yuva444p10le", out]
@@ -1540,7 +1582,7 @@ def render_video_core(project, mode, on_progress=None, bg=None):
             # 工程挂了音频/视频素材时混入原声（音频走第 2 路输入）。
             # 纯色底压缩率极高，用 ultrafast 大幅提速（本机 CPU 编码 veryfast 1080p 会 10 分钟超时）。
             # color 源已是精确画布尺寸，无需 scale/pad（那是逐帧 1080p 缩放，是超时主因）
-            solid_vf = "ass=" + ass_arg
+            solid_vf = "ass=" + ass_arg + ass_font_opt()
             solid_vcodec = ["-c:v", "libx264", "-preset", "ultrafast", "-crf", "18",
                             "-pix_fmt", "yuv420p", "-movflags", "+faststart"]
             cmd = [ff, "-y", "-f", "lavfi", "-i", color_src, "-t", str(dur)]
@@ -1655,7 +1697,7 @@ def render_preview_frame(project, t, with_video=False):
         ass_arg = os.path.basename(ass)
         pw, ph = project_canvas(project)
         fit = "scale=%d:%d:force_original_aspect_ratio=decrease,pad=%d:%d:(ow-iw)/2:(oh-ih)/2," % (pw, ph, pw, ph)
-        vf = fit + "ass=" + ass_arg
+        vf = fit + "ass=" + ass_arg + ass_font_opt()
         out = os.path.join(EXPORT_DIR, "frame_%s.png" % uuid.uuid4().hex[:12])
         media_id = (project.get("media") or {}).get("mediaId") or ""
         src = os.path.join(MEDIA_DIR, media_id) if media_id and os.path.isfile(os.path.join(MEDIA_DIR, media_id)) else ""
@@ -1663,7 +1705,7 @@ def render_preview_frame(project, t, with_video=False):
         # 贴纸：单帧只叠加该时刻可见的；用 filter_complex 把它们 scale+overlay 到字幕帧上
         sticker_chain, sticker_inputs = _build_sticker_chain(project, pw, ph, 0, t=float(t or 0), for_frame=True)
         if sticker_chain:
-            fc = "[0:v]" + fit + "ass=" + ass_arg + "[base];" + sticker_chain
+            fc = "[0:v]" + fit + "ass=" + ass_arg + ass_font_opt() + "[base];" + sticker_chain
             if with_video and src:
                 cmd = [ff, "-y", "-ss", seek, "-i", src] + sticker_inputs + [
                     "-filter_complex", fc, "-map", "[base]", "-frames:v", "1", out]
@@ -2399,7 +2441,10 @@ class Handler(BaseHTTPRequestHandler):
             self._json({"ok": True, "templates": load_templates()})
             return
         if path == "/api/fonts":
-            self._json({"ok": True, "fonts": list_system_fonts()})
+            self._json({"ok": True, "fonts": list_system_fonts(), "bundled": BUNDLED_FAMILIES})
+            return
+        if path == "/api/fonts/bundled":
+            self._json({"ok": True, "fonts": BUNDLED_FAMILIES})
             return
         if path == "/api/project":
             pp = project_path(qs.get("id", [""])[0])

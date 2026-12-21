@@ -5,7 +5,7 @@ import { renderFxText, paintFxSample, paintLayoutSample, paintSceneSample, karao
 import { FX_TEMPLATES, FX_CATEGORIES, FX_TAGS, FX_BY_ID, fxToStyle, fxCatsForMode, fxDefaultCat, fxAllowedForMode } from './fx-presets.js';
 import { LAYOUT_PRESETS, LAYOUT_CATEGORIES, LAYOUT_BY_ID, layoutToStyle } from './layout-presets.js';
 import { allRenderTracks, trackStyle, trackSubs, mainTrackExclusions, SCENE_TEMPLATES, SCENE_CATEGORIES, SCENE_BY_ID, applySceneTemplate, TRACK_ROLES, TRACK_COLORS, makeTrack, ensureDefaultTracks, AUX_TRACK_ID } from './track-model.js';
-import { normalizeFont, fontLabel, fontInstalled, DEFAULT_FONT } from './font-utils.js';
+import { normalizeFont, fontLabel, fontInstalled, isBundledFont, DEFAULT_FONT } from './font-utils.js';
 import './style.css';
 
 const AppCtx = createContext(null);
@@ -1883,6 +1883,7 @@ function Editor() {
   const stageCanvasRef = useRef(null);                  // 预览画布容器，全屏目标
   const [waveform, setWaveform] = useState(null);
   const [systemFonts, setSystemFonts] = useState([]);  // 本机已安装字体族名（样式面板字体下拉）
+  const [bundledFonts, setBundledFonts] = useState([]); // 内置字体族名（随软件分发，换电脑不丢）
   // 专业工具：批量替换 / 合并拆分 / 时码平移 / WYSIWYG 校验
   const [findText, setFindText] = useState('');
   const [replaceText, setReplaceText] = useState('');
@@ -1978,10 +1979,14 @@ function Editor() {
     }
   }, [p && p.id, p && p.media && p.media.mediaId]);
 
-  // 系统字体：从后端枚举本机真实字体，加载失败则回退到内置常见字体表
+  // 系统字体：从后端枚举本机真实字体，同时拿到随软件分发的内置字体清单
   useEffect(() => {
     let alive = true;
-    api.fonts().then(list => { if (alive && list.length) setSystemFonts(list); }).catch(() => {});
+    api.fontsFull().then(({ fonts, bundled }) => {
+      if (!alive) return;
+      if (fonts.length) setSystemFonts(fonts);
+      if (bundled.length) setBundledFonts(bundled);
+    }).catch(() => {});
     return () => { alive = false; };
   }, []);
 
@@ -3155,17 +3160,29 @@ function Editor() {
     {leftTab === 'style' && <div className="studio-inspector">
       <div className="style-group-title">基础样式</div>
       <div className="studio-field"><span>字体</span><select value={style.fontFamily || DEFAULT_FONT} onChange={e => patchStyle({ fontFamily: normalizeFont(e.target.value) })}>
-        {[...new Set([
-          ...FONT_OPTIONS.map(f => f.v),
-          ...(systemFonts.length ? systemFonts : []),
-          ...(style.fontFamily ? [style.fontFamily] : [])
-        ])].map(name => {
-          const avail = fontInstalled(name, systemFonts);
-          return <option key={name} value={name}>{fontLabel(name) + (avail ? '' : '（未安装）')}</option>;
-        })}
+        {(() => {
+          const bundled = bundledFonts.length ? bundledFonts : ['思源黑体', '思源宋体 CN'];
+          const isBundled = n => isBundledFont(n, bundled);
+          const all = [...new Set([
+            ...FONT_OPTIONS.map(f => f.v),
+            ...(systemFonts.length ? systemFonts : []),
+            ...(style.fontFamily ? [style.fontFamily] : [])
+          ])];
+          const groups = {
+            bundled: all.filter(isBundled),
+            local: all.filter(n => !isBundled(n) && fontInstalled(n, systemFonts)),
+            missing: all.filter(n => !isBundled(n) && !fontInstalled(n, systemFonts))
+          };
+          const opt = n => <option key={n} value={n}>{fontLabel(n)}</option>;
+          return <>
+            {groups.bundled.length > 0 && <optgroup label="内置字体 · 随工程走（推荐）">{groups.bundled.map(opt)}</optgroup>}
+            {groups.local.length > 0 && <optgroup label="本机字体 · 仅此电脑可用">{groups.local.map(opt)}</optgroup>}
+            {groups.missing.length > 0 && <optgroup label="未安装 · 导出可能回退">{groups.missing.map(n => <option key={n} value={n}>{fontLabel(n)}（未安装）</option>)}</optgroup>}
+          </>;
+        })()}
       </select>
-      {!fontInstalled(style.fontFamily, systemFonts) &&
-        <div className="font-warn">⚠ 当前字体「{fontLabel(style.fontFamily)}」本机未安装，预览与导出可能回退到系统默认字体。</div>}
+      {!isBundledFont(style.fontFamily, bundledFonts) && !fontInstalled(style.fontFamily, systemFonts) &&
+        <div className="font-warn">⚠ 当前字体「{fontLabel(style.fontFamily)}」本机未安装，预览与导出可能回退到系统默认字体。要跨电脑一致，请改用「内置字体」组的思源字体。</div>}
       </div>
       <div className="studio-field"><span>字号 <b>{style.fontSize}</b></span><input type="range" min="24" max="120" value={style.fontSize} onChange={e => patchStyle({ fontSize: Number(e.target.value) })} /></div>
       <div className="studio-field"><span>位置</span><div className="pos-grid">

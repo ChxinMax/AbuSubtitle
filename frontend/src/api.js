@@ -15,6 +15,7 @@ export const api = {
   health: () => req('/api/health'),
   config: () => req('/api/config'),
   fonts: () => req('/api/fonts').then(r => r.fonts || []),
+  fontsFull: () => req('/api/fonts').then(r => ({ fonts: r.fonts || [], bundled: r.bundled || [] })),
   logs: (lines = 300) => req('/api/logs?lines=' + Number(lines)).then(r => ({ file: r.file || '', lines: r.lines || [] })),
   // 识别模型管理 / 热词 / 后处理纠错
   asrModels: () => req('/api/asr/models').then(r => ({ models: r.models || [], state: r.state || {} })),

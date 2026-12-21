@@ -70,6 +70,13 @@ const FONT_ALIASES = {
   'arial': ['arial'],
 };
 
+/** 判断字体是否属于内置字体库（随软件分发，换电脑不丢）。 */
+export function isBundledFont(value, bundledFonts) {
+  if (!value || !bundledFonts || !bundledFonts.length) return false;
+  const norm = normalizeFont(value).toLowerCase();
+  return bundledFonts.some(f => f.toLowerCase() === norm);
+}
+
 /** 判断字体是否已安装（systemFonts 为后端枚举的族名数组），含中英文别名。 */
 export function fontInstalled(value, systemFonts) {
   if (!value || value === 'sans-serif') return true;
