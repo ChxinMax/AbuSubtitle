@@ -1475,6 +1475,10 @@ body.abusub-resizing-h,body.abusub-resizing-h *{cursor:row-resize!important;user
   overflow:hidden;white-space:nowrap;cursor:ew-resize;user-select:none}
 .tl-syl-cell:last-child{border-right:0}
 .tl-syl-cell:hover{background:#2855b8;color:#fff}
+/* 字间红色空隙：整段可拖，调整这段停顿长短（整句长度不变，后面的字按比例分摊） */
+.tl-syl-gap{position:absolute;top:0;bottom:0;z-index:6;cursor:ew-resize;
+  background:rgba(214,47,47,.5);border-left:1px solid rgba(255,255,255,.18);border-right:1px solid rgba(255,255,255,.18)}
+.tl-syl-gap:hover,.tl-syl-gap.active{background:rgba(255,213,74,.34);box-shadow:inset 0 0 0 1px rgba(255,213,74,.8)}
 /* 字间分界线手柄：细竖条+中点，hover 变亮加宽，拖动改前字时长并让后字整体平移 */
 .tl-syl-sep{position:absolute;top:0;bottom:0;width:8px;transform:translateX(-50%);
   cursor:ew-resize;z-index:4;display:flex;align-items:center;justify-content:center}

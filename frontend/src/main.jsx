@@ -946,14 +946,21 @@ function StudioFrame({ project, dirty, mode, onModeChange, go, health, left, rig
 
 // 逐字时间小块：把行的 syllables 按各自 start/end 归一化到整句块宽度内铺开。
 // 每个字块右边缘是一条可拖分界线：拖它改左边字的时长，后面各字按原比例分摊剩余时长，整句首尾不动。
-function SylStrip({ s, onSylDown, dragK }) {
+function SylStrip({ s, onSylDown, onGapDown, dragK, dragGap }) {
   const arr = (s.syllables || []).filter(w => w && isFinite(w.start) && isFinite(w.end));
   if (!arr.length || !isFinite(s.start) || !isFinite(s.end) || s.end <= s.start) return null;
   const span = s.end - s.start;
   const pct = (t) => Math.max(0, Math.min(100, (t - s.start) / span * 100));
   return <span className="tl-syl-strip" onMouseDown={e => e.stopPropagation()}>{arr.map((w, i) => {
     const l = pct(w.start), r = pct(w.end);
+    const gapL = i > 0 ? pct(arr[i - 1].end) : 0;
     return <React.Fragment key={i}>
+      {/* 字与字之间的红色空隙：中段可拖，调整这段停顿的长短（整句长度不变）；
+          两端各让 3px 给相邻分界线手柄，避免抢走逐字边界的操作 */}
+      {i > 0 && onGapDown && l - gapL > 0.4 && <i className={'tl-syl-gap' + (dragGap === i ? ' active' : '')}
+        style={{ left: 'calc(' + gapL + '% + 3px)', width: 'calc(' + (l - gapL) + '% - 6px)' }}
+        title={'字间停顿 ' + (arr[i].start - arr[i - 1].end).toFixed(2) + 's\n拖动调整这段停顿（整句长度不变，后面的字按比例分摊）'}
+        onMouseDown={e => onGapDown(e, i)} />}
       <i className="tl-syl-cell" style={{ left: l + '%', width: Math.max(0.4, r - l) + '%' }}
         title={(w.text || '') + '  ' + w.start.toFixed(2) + '–' + w.end.toFixed(2) + 's\n拖动调整这个字的时长（整句长度不变，后面的字按比例分摊）'}
         onMouseDown={onSylDown ? (e) => onSylDown(e, i + 1) : undefined}>{w.text}</i>
@@ -969,6 +976,7 @@ function Timeline({ subtitles = [], time = 0, duration = 0, onSeek, fps = 30, li
   const [drag, setDrag] = React.useState(null);      // 拖拽选区 {a,b}
   const [clipDrag, setClipDrag] = React.useState(null); // 字幕块拖拽预览 {id,trackId,start,end}
   const [sylDrag, setSylDrag] = React.useState(null);  // 逐字分界线拖拽预览 {id,trackId,k,rt,start,end,syllables}
+  const [gapDrag, setGapDrag] = React.useState(null);  // 字间空隙拖拽预览 {id,trackId,gap,start,end,syllables}
   const [karaDelayDrag, setKaraDelayDrag] = React.useState(null); // 变色起点小箭头拖拽预览 {id,trackId,delay}
   const [snap, setSnap] = React.useState(true);      // 吸附到帧边界
   const [zoom, setZoom] = React.useState(1);         // 时间轴缩放：1=全长，越大窗口越窄
@@ -1293,6 +1301,53 @@ function Timeline({ subtitles = [], time = 0, duration = 0, onSeek, fps = 30, li
     window.addEventListener('mousemove', move);
     window.addEventListener('mouseup', up);
   };
+  // 字间红色空隙拖拽：拖动第 i-1 与第 i 字之间的停顿 → 空隙变宽/变窄，后面所有字整体平移并按比例分摊。
+  // 整句首尾始终不动：空隙占掉的时间从后面字的跨度里等比挤出/让出，保证出点 = 原末字出点。
+  const beginGapDrag = (e, s, trackId, gapIdx) => {
+    if (e.button !== 0) return;
+    if (tool === 'hand' || tool === 'cut' || tool === 'text') return;
+    if (!onSylChange) return;
+    e.stopPropagation(); e.preventDefault();
+    const arr = (s.syllables || []).filter(w => w && isFinite(w.start) && isFinite(w.end));
+    const n = arr.length;
+    if (n < 2 || gapIdx < 1 || gapIdx >= n) return;
+    const orig = arr.map(w => ({ ...w }));
+    const leftEnd = orig[gapIdx - 1].end;     // 空隙左边界（前一字出点，固定）
+    const rightStart = orig[gapIdx].start;    // 空隙右边界（后一字入点，随拖动移动）
+    const gapLen0 = Math.max(0, rightStart - leftEnd);
+    const origEnd = orig[n - 1].end;          // 整句出点（固定）
+    const tailCount = n - gapIdx;             // 空隙后面的字数
+    const tailSpan0 = Math.max(0.0001, origEnd - rightStart);
+    const minLen = 1 / fps;
+    const maxGap = gapLen0 + tailSpan0 - tailCount * minLen; // 后面每字至少保留一帧
+    const t0 = timeAt(e.clientX);
+    const compute = (cx) => {
+      const dt = timeAt(cx) - t0;
+      const gapLen = Math.max(0, Math.min(Math.max(0, maxGap), snapT(gapLen0 + dt)));
+      const newRightStart = leftEnd + gapLen;
+      const newTailSpan = Math.max(tailCount * minLen, origEnd - newRightStart);
+      const syl = orig.map((w, j) => {
+        if (j < gapIdx) return { ...w };
+        const st = newRightStart + (w.start - rightStart) / tailSpan0 * newTailSpan;
+        const en = newRightStart + (w.end - rightStart) / tailSpan0 * newTailSpan;
+        return { ...w, start: +st.toFixed(4), end: +en.toFixed(4) };
+      });
+      return { gap: gapIdx, syllables: syl, start: syl[0].start, end: +origEnd.toFixed(4) };
+    };
+    const move = (ev) => setGapDrag({ id: s.id, trackId, ...compute(ev.clientX) });
+    const up = (ev) => {
+      window.removeEventListener('mousemove', move);
+      window.removeEventListener('mouseup', up);
+      if (Math.abs(ev.clientX - e.clientX) < 2) { setGapDrag(null); return; } // 零位移=点选
+      const r = compute(ev.clientX);
+      setGapDrag(null);
+      const changed = r.syllables.some((w, j) =>
+        Math.abs(w.start - orig[j].start) > 0.0001 || Math.abs(w.end - orig[j].end) > 0.0001);
+      if (changed) onSylChange(trackId, s.id, r.start, r.end, r.syllables);
+    };
+    window.addEventListener('mousemove', move);
+    window.addEventListener('mouseup', up);
+  };
   // 变色起点小箭头：拖动设置这一行从句首多少秒后开始变色（0=出现即唱，整句默认取 style.karaokeDelay）
   const beginKaraDelayDrag = (e, s, trackId) => {
     if (e.button !== 0 || !onKaraDelayChange) return;
@@ -1323,7 +1378,7 @@ function Timeline({ subtitles = [], time = 0, duration = 0, onSeek, fps = 30, li
       title={'变色起点：' + karaDelayOf(s).toFixed(2) + 's\n拖动设置这一行从第几秒开始变色（0=出现即唱）'}
       onMouseDown={e => beginKaraDelayDrag(e, s, trackId)} />;
   };
-  const sylPreview = (s) => sylDrag && sylDrag.id === s.id ? sylDrag : null;
+  const sylPreview = (s) => (sylDrag && sylDrag.id === s.id) ? sylDrag : (gapDrag && gapDrag.id === s.id ? gapDrag : null);
   const clipStyle = (s) => {
     const d = clipDrag && clipDrag.id === s.id ? clipDrag : null;
     const sd = sylPreview(s);
@@ -1382,7 +1437,7 @@ function Timeline({ subtitles = [], time = 0, duration = 0, onSeek, fps = 30, li
           {subtitles.filter(isPunched).map(s => <div key={s.id} role="button" tabIndex={0}
             className={'tl-clip ' + (time >= s.start && time <= s.end ? 'on' : '') + (clipDrag && clipDrag.id === s.id ? ' dragging' : '')}
             style={clipStyle(s)}
-            title={(s.speaker ? s.speaker + ' · ' : '') + s.text + '\n拖动中间移动 · 拖左右边缘伸缩 · 拖小箭头设变色起点 · 双击剪断'}
+            title={(s.speaker ? s.speaker + ' · ' : '') + s.text + '\n拖动中间移动 · 拖左右边缘伸缩 · 拖蓝字块调时长 · 拖字间红空隙调停顿 · 拖小箭头设变色起点 · 双击剪断'}
             onMouseDown={e => beginClipDrag(e, s, '__main__')}
             onDoubleClick={e => { e.stopPropagation(); if (onClipCut) onClipCut('__main__', s.id); }}
             onClick={e => { e.stopPropagation(); onClipSelect && onClipSelect('__main__', s.id); }}>
@@ -1391,7 +1446,9 @@ function Timeline({ subtitles = [], time = 0, duration = 0, onSeek, fps = 30, li
             {karaMarker(s, '__main__')}
             <SylStrip s={sylPreview(s) ? { ...s, ...sylPreview(s) } : s}
               dragK={sylPreview(s) ? sylPreview(s).k : null}
-              onSylDown={(ev, k) => beginSylDrag(ev, s, '__main__', k)} />
+              dragGap={gapDrag && gapDrag.id === s.id ? gapDrag.gap : null}
+              onSylDown={(ev, k) => beginSylDrag(ev, s, '__main__', k)}
+              onGapDown={(ev, k) => beginGapDrag(ev, s, '__main__', k)} />
             <span className="tl-clip-handle right"></span>
           </div>)}
         </div>
@@ -1408,7 +1465,7 @@ function Timeline({ subtitles = [], time = 0, duration = 0, onSeek, fps = 30, li
               {(t.subs || []).filter(isPunched).map(s => <div key={s.id} role="button" tabIndex={0}
                 className={'tl-extra-clip' + (clipDrag && clipDrag.id === s.id ? ' dragging' : '')}
                 style={clipStyle(s)}
-                title={s.text + '\n拖动中间移动 · 拖左右边缘伸缩 · 拖小箭头设变色起点 · 双击剪断'}
+                title={s.text + '\n拖动中间移动 · 拖左右边缘伸缩 · 拖蓝字块调时长 · 拖字间红空隙调停顿 · 拖小箭头设变色起点 · 双击剪断'}
                 onMouseDown={e => beginClipDrag(e, s, t.id)}
                 onDoubleClick={e => { e.stopPropagation(); if (onClipCut) onClipCut(t.id, s.id); }}
                 onClick={e => { e.stopPropagation(); onClipSelect && onClipSelect(t.id, s.id); }}>
@@ -1417,7 +1474,9 @@ function Timeline({ subtitles = [], time = 0, duration = 0, onSeek, fps = 30, li
                 {karaMarker(s, t.id)}
                 <SylStrip s={sylPreview(s) ? { ...s, ...sylPreview(s) } : s}
                   dragK={sylPreview(s) ? sylPreview(s).k : null}
-                  onSylDown={(ev, k) => beginSylDrag(ev, s, t.id, k)} />
+                  dragGap={gapDrag && gapDrag.id === s.id ? gapDrag.gap : null}
+                  onSylDown={(ev, k) => beginSylDrag(ev, s, t.id, k)}
+                  onGapDown={(ev, k) => beginGapDrag(ev, s, t.id, k)} />
                 <span className="tl-clip-handle right"></span>
               </div>)}
               {!(t.subs || []).length && <span className="tl-extra-empty">点此轨道查看 / 编辑</span>}
