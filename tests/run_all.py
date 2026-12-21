@@ -1,0 +1,43 @@
+# -*- coding: utf-8 -*-
+r"""一键回归：运行所有确定性与对拍测试。
+
+运行：python tests/run_all.py
+退出码 0 = 全部通过；非 0 = 有失败，禁止交付。
+"""
+import os
+import subprocess
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+PY = sys.executable
+
+TESTS = [
+    ("build_ass 导出回归", os.path.join(HERE, "parity", "test_build_ass.py")),
+    ("时间语义前后端对拍", os.path.join(HERE, "parity", "test_parity.py")),
+    ("字体映射前后端对拍", os.path.join(HERE, "parity", "test_fonts.py")),
+]
+
+
+def main():
+    results = []
+    for name, path in TESTS:
+        print("\n" + "=" * 60)
+        print("▶ " + name)
+        print("=" * 60)
+        r = subprocess.run([PY, path], cwd=ROOT)
+        results.append((name, r.returncode))
+    print("\n" + "=" * 60)
+    print("汇总")
+    print("=" * 60)
+    failed = 0
+    for name, rc in results:
+        print("  %s  %s" % ("PASS" if rc == 0 else "FAIL", name))
+        if rc != 0:
+            failed += 1
+    print("\n%d/%d 组通过" % (len(results) - failed, len(results)))
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
