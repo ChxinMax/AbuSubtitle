@@ -24,20 +24,24 @@ import zipfile
 from datetime import datetime
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parent.parent
 PKG_NAME = "AbuSubtitle-Portable"
 OUT_DIR = ROOT / "dist-package"
 PKG_DIR = OUT_DIR / PKG_NAME
 
 # 便携包必须包含的根级文件
 ROOT_FILES = [
-    "启动工作站.bat", "setup-backend.bat", "start-server.ps1", "启用GPU加速.bat",
-    "使用说明.md", "index.html", "home.html", "home.css", "styles.css",
-    "live-overlay.html", "output.html", "影视级字幕工作站系统.miora",
+    "启动工作站.bat", "使用说明.md", "index.html", "home.html", "home.css",
+    "styles.css", "live-overlay.html", "output.html",
 ]
 # 便携包必须包含的根级目录
 ROOT_DIRS = ["backend", "frontend", "dist", "assets", "vendor", "js", "models", "tests"]
 
+# 历史版本曾放在便携包根目录、现已归入 tools/ 或 design/ 的文件；原地覆盖时逐个移除，避免残留
+STALE_ROOT_FILES = [
+    "setup-backend.bat", "start-server.ps1", "启用GPU加速.bat", "打包整包.bat",
+    "pack.py", "影视级字幕工作站系统.miora",
+]
 # 复制时排除的内容（无论默认还是 --with-data）
 EXCLUDE_DIR_NAMES = {"__pycache__", ".pytest_cache", ".git", "node_modules", "dist-package"}
 # 默认数据目录（干净工程）
@@ -233,7 +237,7 @@ def main():
 
     base_py = find_base_python()
     if not base_py:
-        raise RuntimeError("找不到完整 Python 运行时，请先运行 setup-backend.bat")
+        raise RuntimeError("找不到完整 Python 运行时，请先运行 tools/setup-backend.bat")
     venv_site = ROOT / "backend" / ".venv" / "Lib" / "site-packages"
     if not venv_site.is_dir():
         raise RuntimeError("找不到后端依赖目录: " + str(venv_site))
@@ -244,6 +248,10 @@ def main():
     PKG_DIR.mkdir(parents=True, exist_ok=True)
 
     log("复制程序与资源...")
+    for name in STALE_ROOT_FILES:
+        old = PKG_DIR / name
+        if old.is_file():
+            old.unlink()
     for name in ROOT_FILES:
         s = ROOT / name
         if s.is_file():

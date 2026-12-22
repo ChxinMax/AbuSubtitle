@@ -1,6 +1,6 @@
 @echo off
 chcp 936 >nul
-cd /d "%~dp0"
+cd /d "%~dp0.."
 title AbuSubtitle · 工业级字幕工作站 V1.0 - 后端环境初始化
 echo ============================================================
 echo   AbuSubtitle · 工业级字幕工作站 V1.0 后端环境初始化

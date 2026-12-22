@@ -1,6 +1,6 @@
 @echo off
 chcp 936 >nul
-cd /d "%~dp0"
+cd /d "%~dp0.."
 title AbuSubtitle · 工业级字幕工作站 V1.0 - 启用 GPU 加速（CUDA 运行库）
 echo ============================================================
 echo   AbuSubtitle · 工业级字幕工作站 V1.0 · 启用 RTX 显卡加速
@@ -17,7 +17,7 @@ pause
 
 set "PY=backend\.venv\Scripts\python.exe"
 if not exist "%PY%" (
-  echo [错误] 后端环境未就绪，请先运行 setup-backend.bat
+  echo [错误] 后端环境未就绪，请先运行 tools\setup-backend.bat
   pause
   exit /b 1
 )
@@ -32,7 +32,7 @@ curl.exe -L --retry 3 --retry-delay 2 -o "%WHLDIR%\nvidia_cudnn_cu12-9.1.0.70-py
 echo [2/4] 安装三个 CUDA wheel...
 "%PY%" -m pip install --no-deps --force-reinstall "%WHLDIR%\nvidia_cuda_runtime_cu12-12.4.127-py3-none-win_amd64.whl" "%WHLDIR%\nvidia_cublas_cu12-12.4.5.8-py3-none-win_amd64.whl" "%WHLDIR%\nvidia_cudnn_cu12-9.1.0.70-py3-none-win_amd64.whl"
 echo [3/4] 生成 DLL 路径清单（server.py 启动时也会自动注册 bin/ 与 lib/x64/）...
-call "%~dp0backend\link-cuda.bat"
+call "%~dp0..\backend\link-cuda.bat"
 echo [4/4] 完成。
 
 echo.

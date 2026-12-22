@@ -24,7 +24,7 @@ print("-" * 56)
 try:
     from huggingface_hub import snapshot_download
 except ImportError:
-    print("[错误] 缺少 huggingface_hub，请先运行 setup-backend.bat")
+    print("[错误] 缺少 huggingface_hub，请先运行 tools\setup-backend.bat")
     sys.exit(1)
 
 # Systran/faster-whisper-base 是官方 CTranslate2 转换版，含 model.bin
