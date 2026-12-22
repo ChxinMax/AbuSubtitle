@@ -659,6 +659,7 @@ export function DiagnosticsPage() {
           {passed === checkList.length
             ? '关键链路自检通过。若导出异常，可在页面底部展开运行日志排查。'
             : '存在未就绪项，请按检查卡片提示检查 ffmpeg、模型、字体或重建前端产物。'}
+          {' '}迁移到新磁盘/新电脑时，整目录拷贝即可带走工程、模型与内置字体；ffmpeg 若来自系统安装，需在新机安装或把 ffmpeg.exe 放进项目 bin/ 目录。
         </div>
         <div className="sec-title" style={{ marginTop: 24 }}>运行环境 <span className="count">服务 / 引擎 / 版本</span></div>
         <div className="panel diag-grid">
@@ -673,7 +674,9 @@ export function DiagnosticsPage() {
             ['Schema', 'v' + (info.schemaVersion || 1)],
           ])}
           {rows([
+            ['项目目录', info.projectRoot || '—'],
             ['ffmpeg', info.ffmpegReady ? '可用' : '未找到', info.ffmpegReady ? 'ok-text' : 'err-text'],
+            ['ffmpeg 来源', info.ffmpegSource || '—'],
             ['ffmpeg 路径', info.ffmpeg || '—'],
             ['字幕格式 / QC', (info.engines?.subtitleFormats || 0) + ' 种 · ' + (info.engines?.qc || '—')],
             ['内置字体', (info.bundledFonts || 0) + ' 个文件'],

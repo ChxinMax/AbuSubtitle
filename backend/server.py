@@ -203,12 +203,16 @@ TEMPLATES_FILE = os.path.join(TEMPLATES_DIR, "library.json")
 
 # ---------- ffmpeg 探测 ----------
 def find_ffmpeg():
-    """按优先级找 ffmpeg：环境变量 > PATH > 常见安装位置。"""
+    """按优先级找 ffmpeg：环境变量 > 项目内置便携版 > PATH > 常见安装位置。"""
     cands = [os.environ.get("ABSUB_FFMPEG")]
+    # 项目内便携目录：把 ffmpeg.exe 放进项目 bin/ 即可整机搬迁，目标机无需另装。
+    for p in (os.path.join(ROOT, "bin", "ffmpeg.exe"),
+              os.path.join(ROOT, "vendor", "ffmpeg", "ffmpeg.exe"),
+              os.path.join(ROOT, "ffmpeg.exe")):
+        cands.append(p)
     # 绝对路径候选优先于裸 "ffmpeg"：win32 原生子进程对 PATH 中 MSYS 风格命令解析不稳，
     # 优先用 WinGet/剪映的确定路径，避免服务不同启动方式下 ffmpeg"时有时无"。
     for p in (os.path.join(os.environ.get("LOCALAPPDATA", ""), "Microsoft", "WinGet", "Links", "ffmpeg.exe"),
-              r"C:\Users\Administrator\AppData\Local\Microsoft\WinGet\Links\ffmpeg.exe",
               r"C:\ffmpeg\bin\ffmpeg.exe",
               os.path.join(os.environ.get("LOCALAPPDATA", ""), "JianyingPro", "Apps", "11.6.0.14552", "ffmpeg.exe")):
         if p:
@@ -228,6 +232,20 @@ def find_ffmpeg():
         except Exception:
             continue
     return None
+
+
+def ffmpeg_source(ff):
+    """来源分类：供系统诊断判断迁移到新磁盘/新电脑后是否仍可用。"""
+    if not ff:
+        return "缺失（需安装或放入项目 bin/）"
+    env = os.environ.get("ABSUB_FFMPEG")
+    p = os.path.normcase(os.path.abspath(ff))
+    if env and p == os.path.normcase(os.path.abspath(env)):
+        return "环境变量 ABSUB_FFMPEG 指定"
+    root = os.path.normcase(os.path.abspath(ROOT))
+    if p.startswith(root + os.sep):
+        return "项目内置（随项目迁移）"
+    return "系统安装（目标机需另装或放入项目 bin/）"
 
 # ---------- 配置 ----------
 HOST = "127.0.0.1"
@@ -523,7 +541,8 @@ def diagnostics():
         "gpu": device, "gpuDetail": detail,
         "disk": disk,
         "engine": _engine_state["status"], "engineMode": _engine_state["mode"],
-        "ffmpeg": ff, "ffmpegReady": bool(ff),
+        "ffmpeg": ff, "ffmpegReady": bool(ff), "ffmpegSource": ffmpeg_source(ff),
+        "projectRoot": ROOT,
         "models": available_models(), "activeModel": _active_model,
         "bundledFonts": len(BUNDLED_FONT_FILES),
         "frontendBuilt": react_index,

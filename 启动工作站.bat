@@ -25,6 +25,13 @@ if not exist "%PY%" (
   echo [提示] 后端运行环境尚未就绪，正在初始化...
   call "%~dp0setup-backend.bat"
   if errorlevel 1 goto :fallback
+) else (
+  "%PY%" -c "import ctranslate2, faster_whisper" >nul 2>&1
+  if errorlevel 1 (
+    echo [提示] 后端环境已失效（可能移动了目录或换了电脑），正在重建...
+    call "%~dp0setup-backend.bat"
+    if errorlevel 1 goto :fallback
+  )
 )
 
 rem 端口被占用但服务不健康：清理占用进程后重启（排除 PID 0/4 系统进程）

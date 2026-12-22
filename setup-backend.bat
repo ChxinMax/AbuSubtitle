@@ -27,7 +27,16 @@ if not exist "backend\.venv\Scripts\python.exe" (
   %PYEXE% -m venv backend\.venv
   if errorlevel 1 goto :err
 ) else (
-  echo [1/3] 虚拟环境已存在，跳过。
+  echo [1/3] 虚拟环境已存在，校验关键依赖...
+  backend\.venv\Scripts\python.exe -c "import ctranslate2, faster_whisper" >nul 2>&1
+  if errorlevel 1 (
+    echo   依赖失效（目录被移动或换机），重建虚拟环境...
+    rmdir /s /q "backend\.venv"
+    %PYEXE% -m venv backend\.venv
+    if errorlevel 1 goto :err
+  ) else (
+    echo   虚拟环境正常，跳过。
+  )
 )
 
 echo [2/3] 准备 pip...
