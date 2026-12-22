@@ -48,13 +48,13 @@ export function QCPage() {
     sessionStorage.setItem('abusub.jumpId', issue.lineId);
     go('/editor');
   };
-  if (!p) return <div className="page"><div className="page-head"><h2>质检 QC</h2></div>
+  if (!p) return <div className="page wide-page"><div className="page-head"><h2>质检 QC</h2></div>
     <div className="empty">还没有打开工程。先 <button className="btn mini" onClick={() => go('/projects')}>打开工程库</button>。</div></div>;
 
   const fps = p.settings?.fps || 30;
   const info = result?.summary || {};
   return (
-    <div className="page">
+    <div className="page wide-page">
       <div className="page-head row">
         <div><h2>质检 QC</h2><p>{p.name} · SMPTE 帧级时间码 · {info.dropFrame ? '丢帧' : '非丢帧'} {info.fps || fps} fps{engine ? ' · ' + engine : ''}</p></div>
         <div className="head-actions"><button className="btn primary" onClick={run} disabled={busy}>{busy ? '检查中…' : '✓ 运行检查'}</button></div>
@@ -102,7 +102,7 @@ export function BilingualPage() {
     if (p) setRows((p.subtitles || []).map(s => ({ id: s.id, src: s.text || '', dst: s.text2 || '' })));
   }, [p && p.id]);
 
-  if (!p) return <div className="page"><div className="page-head"><h2>双语翻译</h2></div>
+  if (!p) return <div className="page wide-page"><div className="page-head"><h2>双语翻译</h2></div>
     <div className="empty">还没有打开工程。先 <button className="btn mini" onClick={() => go('/projects')}>打开工程库</button>。</div></div>;
 
   const setDst = (id, v) => setRows(rs => rs.map(r => r.id === id ? { ...r, dst: v } : r));
@@ -141,7 +141,7 @@ export function BilingualPage() {
   };
 
   return (
-    <div className="page">
+    <div className="page wide-page">
       <div className="page-head row">
         <div><h2>双语翻译</h2><p>为每行字幕填写译文，可导出双语 SRT / ASS / VTT</p></div>
         <div className="head-actions">
@@ -188,7 +188,7 @@ export function ReviewPage() {
     if (p.review?.reviewer) setReviewer(p.review.reviewer);
   }, [p && p.id]);
 
-  if (!p) return <div className="page"><div className="page-head"><h2>审阅批注</h2></div>
+  if (!p) return <div className="page wide-page"><div className="page-head"><h2>审阅批注</h2></div>
     <div className="empty">还没有打开工程。先 <button className="btn mini" onClick={() => go('/projects')}>打开工程库</button>。</div></div>;
 
   const updateSub = (id, fn) => setSubs(ss => ss.map(s => s.id === id ? fn(s) : s));
@@ -268,7 +268,7 @@ export function ReviewPage() {
   };
 
   return (
-    <div className="page">
+    <div className="page wide-page">
       <div className="page-head row">
         <div><h2>审阅批注</h2><p>通过 {counts.approved} / 待审 {counts.pending} / 退回 {counts.rejected} · 未解决批注 {unresolved}</p></div>
         <div className="head-actions">
@@ -445,7 +445,7 @@ export function ExportCenter() {
   };
 
   return (
-    <div className="page">
+    <div className="page wide-page">
       <div className="page-head"><h2>导出中心</h2><p>{p ? '当前工程：' + p.name : '请先打开一个工程'} · 字幕格式由后端引擎统一渲染 · {exportEngine}</p></div>
       <div className="panel">
         <label className="field"><span>导出格式</span>

@@ -1060,6 +1060,8 @@ body{font-size:var(--fs-md);line-height:1.5}
 
 /* ---------- 帮助中心与关于页 ---------- */
 .help-page .panel{max-width:none}
+/* 主工作页（质检 QC / 双语翻译 / 审阅批注 / 导出中心 / 字幕识别）：面板铺满主区域 */
+.wide-page .panel,.asr-page .panel{max-width:none;width:100%}
 .help-hero{padding:30px 34px;margin-bottom:16px;background:linear-gradient(120deg,var(--panel),var(--panel2))}
 .help-hero-title{font-size:21px;font-weight:700;letter-spacing:-.01em}
 .help-hero-sub{color:var(--muted);font-size:13px;margin-top:8px}
