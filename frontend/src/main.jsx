@@ -3370,7 +3370,9 @@ function Editor() {
   const cpmOf = (s) => { const d = Math.max(0.1, (s.end || 0) - (s.start || 0)); return Math.round(Array.from(s.text || '').length / d * 60); };
   const spkColor = (sp) => { const n = parseInt(String(sp || '').replace(/\D/g, ''), 10); return ['#f0b429', '#35c8ff', '#7ed957', '#ff6b9d'][(isFinite(n) ? n : 0) % 4]; };
   // 片头/片尾卡片外观字段：统一归③「样式」页的片头/片尾段编辑，卡片 tab 只管内容与时间
-  const cardStyleFields = (which) => {
+  // onPatch 由样式段传入：外观改动时若卡片已生效而播放头不在窗口内，自动定位到卡片窗口所见即所得
+  const cardStyleFields = (which, onPatch) => {
+    const patchCard = onPatch;
     const card = cardOf(p, which);
     const bundled = bundledFonts.length ? bundledFonts : ['思源黑体', '思源宋体 CN'];
     const isBundled = n => isBundledFont(n, bundled);
@@ -3634,14 +3636,33 @@ function Editor() {
         <input type="color" value={style.outline === 'transparent' ? '#000000' : (style.outline || '#000000')} onChange={e => patchStyle({ outline: e.target.value })} />
       </div></div>
       <div className="studio-field"><span>描边宽度 <b>{style.outlineWidth}</b></span><input type="range" min="0" max="10" value={style.outlineWidth || 0} onChange={e => patchStyle({ outlineWidth: Number(e.target.value) })} /></div>
-      </> : <>
-        <div className="style-group-title">{styleScope === 'intro' ? '片头卡片外观' : '片尾卡片外观'}</div>
-        <div className="layout-hint">{styleScope === 'intro'
-          ? '片头出现在成片最开始，用于放歌名/演唱者等标题文字。字体、描边可留空跟随全片样式。'
-          : '片尾出现在成片结尾，用于放致谢/署名等文字。字体、描边可留空跟随全片样式。'}</div>
-        {cardStyleFields(styleScope)}
-        <button className="studio-wide" onClick={() => setLeftTab(styleScope)}>编辑{styleScope === 'intro' ? '片头' : '片尾'}文字与时间 →</button>
-      </>}
+      </> : (() => {
+        const which = styleScope;
+        const label = which === 'intro' ? '片头' : '片尾';
+        const w = cardWindow(p, which);
+        const stateText = !w.card.enabled ? `${label}未启用` : !String(w.card.text || '').trim() ? `${label}未填写主文字` : `已生效 · ${tc(w.start)} → ${tc(w.end)}`;
+        // 外观改动落位到画布：卡片已生效但播放头不在窗口内时自动定位，改字号/颜色立刻可见
+        const patchCardStyle = (patch) => {
+          patchCard(which, patch);
+          const nw = cardWindow({ ...p, [which]: { ...w.card, ...patch } }, which);
+          if (nw.visible && (time < nw.start || time > nw.end)) { setTime((nw.start + nw.end) / 2); setPlaying(false); }
+        };
+        return <>
+          <div className="style-group-title">{label}卡片外观</div>
+          <div className="layout-hint">{which === 'intro'
+            ? '片头出现在成片最开始，用于放歌名/演唱者等标题文字。字体、描边可留空跟随全片样式。'
+            : '片尾出现在成片结尾，用于放致谢/署名等文字。字体、描边可留空跟随全片样式。'}</div>
+          <div className={'card-status-bar' + (w.visible ? ' on' : '')}>
+            <b>{stateText}</b>
+            {!w.card.enabled && <button className="studio-mini" onClick={() => patchCard(which, { enabled: true })}>启用{label}</button>}
+            {!String(w.card.text || '').trim() && <button className="studio-mini" onClick={() => setLeftTab(which)}>填写主文字 →</button>}
+            {w.visible && <button className="studio-mini" onClick={() => { setTime((w.start + w.end) / 2); setPlaying(false); }}>定位预览</button>}
+          </div>
+          {!w.visible && <div className="layout-hint">未启用或未填写主文字时，下方外观改动不会显示在预览与导出中。先启用并写主文字，再调字体/字号/颜色。</div>}
+          {cardStyleFields(which, patchCardStyle)}
+          <button className="studio-wide" onClick={() => setLeftTab(which)}>编辑{label}文字与时间 →</button>
+        </>;
+      })()}
     </div>}
     {(leftTab === 'intro' || leftTab === 'outro') && (() => {
       const which = leftTab;
@@ -3668,7 +3689,7 @@ function Editor() {
         <div className="style-group-title">时间窗口</div>
         <div className="studio-stat"><span>时间窗口</span><b>{win.visible ? `${tc(win.start)} → ${tc(win.end)}` : '未启用'}</b></div>
         {which === 'outro' && <div className="track-hint">片尾从总时长往前推 {Number(card.duration).toFixed(1)} 秒开始；当前工程总时长 {tc(total)}。</div>}
-        <button className="studio-wide" onClick={() => { setTime(win.start + 0.01); setPlaying(false); }}>定位到{which === 'intro' ? '片头' : '片尾'}预览</button>
+        <button className="studio-wide" onClick={() => { setTime((win.start + win.end) / 2); setPlaying(false); }}>定位到{which === 'intro' ? '片头' : '片尾'}预览</button>
       </div>;
     })()}
   </div>;

@@ -1352,6 +1352,11 @@ body.abusub-resizing-h,body.abusub-resizing-h *{cursor:row-resize!important;user
 .tpl-view-switch button:hover{color:var(--studio-text)}
 .tpl-view-switch button.on{color:var(--studio-accent);background:rgba(240,180,41,.1);border-color:rgba(240,180,41,.45)}
 .style-scope-tabs{grid-template-columns:repeat(3,minmax(0,1fr))}
+/* 片头/片尾卡片生效状态条：未启用/未填文字时给出一步到位的启用与填写入口 */
+.card-status-bar{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:0 0 10px;padding:8px 10px;border:1px solid rgba(240,180,41,.45);border-radius:5px;background:rgba(240,180,41,.08);font-size:11px}
+.card-status-bar b{color:var(--studio-accent);margin-right:auto}
+.card-status-bar.on{border-color:rgba(53,200,255,.4);background:rgba(53,200,255,.06)}
+.card-status-bar.on b{color:#35c8ff}
 
 /* ---------- P. 工程设置弹窗（文件菜单入口）：画布 / 时间 / 预览 ---------- */
 .setting-tabs{display:flex;gap:4px;padding:0 18px;border-bottom:1px solid var(--studio-line,#2a313c);flex:0 0 auto}
