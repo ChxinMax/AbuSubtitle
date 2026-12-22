@@ -539,7 +539,7 @@ function SceneLibrary({ activeId, onApply }) {
 
 /* ============ 外壳 ============ */
 function Shell({ go, children }) {
-  const { health, collapsed, setCollapsed, createProject } = useContext(AppCtx);
+  const { health, collapsed, setCollapsed, createDraft } = useContext(AppCtx);
   const route = (location.hash || '#/AbuSubtitle').replace(/^#/, '');
   const active = '/' + (route.split('/').filter(Boolean)[0] || 'AbuSubtitle');
   // 「字幕编辑器」是工具入口：点它新建干净的空白工程，而不是恢复最近工程。
@@ -548,7 +548,7 @@ function Shell({ go, children }) {
   const activateNav = (it) => {
     if (it.help) { window.dispatchEvent(new CustomEvent('abusub:help', { detail: it.help })); return; }
     if (it.focus) { sessionStorage.setItem('abusub.focus', it.focus); go('/export'); return; }
-    if (it.blank) { createProject('未命名工程'); return; }
+    if (it.blank) { createDraft(); return; }
     go(it.path);
   };
   return (
@@ -612,7 +612,7 @@ const DEFAULT_LAYOUT = { leftW: 340, rightW: 300, bottomH: 188 };
 
 function StudioFrame({ project, dirty, mode, onModeChange, go, health, left, right, bottom, children, onSave, onSaveAs, onClose, onExport, onEditAction = null, onCanvasChange = null, onRename = null, onUndo = null, canUndo = false, onRedo = null, canRedo = false }) {
   const p = project;
-  const { createProject } = useContext(AppCtx);
+  const { createDraft } = useContext(AppCtx);
   // ===== 可拖拽面板布局：左栏宽 / 右栏宽 / 底部时间轴高（持久化到 localStorage） =====
   const [layout, setLayout] = useState(() => {
     try {
@@ -729,7 +729,7 @@ function StudioFrame({ project, dirty, mode, onModeChange, go, health, left, rig
       case 'help:diagnostics': openHelp('diagnostics'); break;
       case 'focus:backup': sessionStorage.setItem('abusub.focus', 'backup'); go('/export'); break;
       case 'focus:tasks': sessionStorage.setItem('abusub.focus', 'tasks'); go('/export'); break;
-      case 'new': createProject('未命名工程'); break;
+      case 'new': createDraft(); break;
       case 'save': if (onSave) onSave(); break;
       case 'saveas': if (onSaveAs) onSaveAs(); break;
       case 'undo': if (onUndo) onUndo(); break;
@@ -1669,7 +1669,7 @@ function Projects({ limit }) {
 
 /* ============ AI 识别 ============ */
 function ASR() {
-  const { go, setProject, health } = useContext(AppCtx);
+  const { go, setProject, discardDraft, health } = useContext(AppCtx);
   const [sourceMode, setSourceMode] = useState('asr');   // asr 语音识别 | paste 粘贴字幕
   const [pasteText, setPasteText] = useState('');
   const [file, setFile] = useState(null);
@@ -1736,6 +1736,7 @@ function ASR() {
       const full = ensureDefaultTracks(p); // 识别文本留在主轨，同时默认建一条辅字幕轨
       await api.saveProject(full);
       setProject(full);
+      discardDraft();   // 识别结果落盘为正式工程，退出草稿态
       sessionStorage.setItem('abusub.current', full.id);
     } catch (e) { setError(e.message || String(e)); }
     finally { setBusy(false); }
@@ -1763,6 +1764,7 @@ function ASR() {
       const full = ensureDefaultTracks(p); // 识别文本留在主轨，同时默认建一条辅字幕轨
       await api.saveProject(full);
       setProject(full);
+      discardDraft();   // 粘贴字幕落盘为正式工程，退出草稿态
       sessionStorage.setItem('abusub.current', full.id);
     } catch (e) { setError(e.message || String(e)); }
     finally { setBusy(false); }
@@ -1868,7 +1870,7 @@ function mapTimeByAnchors(t, anchors) {
 
 /* ============ 字幕编辑器 ============ */
 function Editor() {
-  const { project, go, saveCurrent, setProject, health, customTemplates, saveTemplate } = useContext(AppCtx);
+  const { project, go, saveCurrent, setProject, isDraft, discardDraft, health, customTemplates, saveTemplate } = useContext(AppCtx);
   const [time, setTime] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [editId, setEditId] = useState(null);      // 正在编辑的字幕行 id
@@ -2232,8 +2234,8 @@ function Editor() {
       const updated = { ...p, media: { ...(p.media || {}), name: file.name, fileName: file.name,
         type: file.type, duration: p.duration || 0, mediaId: up.id } };
       setProject(updated);
-      await api.saveProject(updated);
-      setDirty(false);
+      if (!isDraft) { await api.saveProject(updated); setDirty(false); }
+      // 草稿态只更新内存/草稿快照，不落盘；显式保存时才成为正式工程
     } catch (e) {
       setMediaError('本地可播放；上传后端失败，重开工程后会丢失声音：' + e.message);
     }
@@ -2944,10 +2946,11 @@ function Editor() {
     try { await saveCurrent(); setDirty(false); alert('已保存到本机工程库'); }
     catch (e) { alert('保存失败：' + e.message); }
   };
-  // 项目名称重命名：由 StudioFrame 的 studio-meta 行触发，这里负责保存
+  // 项目名称重命名：由 StudioFrame 的 studio-meta 行触发，这里负责保存；草稿态只改内存不落盘
   const renameProject = async (name) => {
     const updated = { ...p, name };
     setProject(updated);
+    if (isDraft) return;
     try { await api.saveProject(updated); } catch (e) { console.warn('重命名保存失败', e); }
   };
   // 另存为副本：复制当前工程为新 id、新名字，不覆盖原工程
@@ -2962,12 +2965,14 @@ function Editor() {
       delete copy.selectedId;
       await api.saveProject(copy);
       sessionStorage.setItem('abusub.current', copy.id);
-      setProject(copy); setDirty(false);
+      setProject(copy); setDirty(false); discardDraft();
       alert('已另存为副本：' + name);
     } catch (e) { alert('另存为失败：' + e.message); }
   };
-  // 关闭项目：回到空工程工作区（不删工程，工程仍在工程库）
+  // 关闭项目：回到空工程工作区（不删工程，工程仍在工程库）；草稿未保存则提示，丢弃不落盘
   const closeProject = () => {
+    if (isDraft && !window.confirm('当前是未保存草稿，关闭后将丢弃且无法恢复。确定关闭吗？')) return;
+    if (isDraft) discardDraft();
     sessionStorage.setItem('abusub.closed', '1');
     sessionStorage.removeItem('abusub.current');
     setProject(null);
@@ -4425,9 +4430,12 @@ function Root() {
   const [staleBuild, setStaleBuild] = useState(false); // 服务端已更新（build 指纹变化）提示刷新
   const [collapsed, setCollapsed] = useState(false);
   const [project, setProject] = useState(null);
+  const [isDraft, setIsDraft] = useState(false);   // 当前工程是否为未保存草稿（只在内存/sessionStorage，不进工程库）
   const [customTemplates, setCustomTemplates] = useState([]);
   const projectRef = useRef(null);
   projectRef.current = project;   // 始终指向最新工程，避免 saveCurrent 闭包捕获旧状态
+  const draftRef = useRef(false);
+  draftRef.current = isDraft;
 
   useEffect(() => { api.health().then(setHealth).catch(() => setHealth({ ok: false, gpu: 'unknown' })); }, []);
   // build 指纹自检：页面加载时记录服务端注入的 build，定时核对；服务重启/前端重建后提示刷新，
@@ -4477,13 +4485,51 @@ function Root() {
 
   // 多轨默认开启：所有工程（含旧工程）统一补齐 multiTrack/tracks，并确保默认有「主字幕 + 辅字幕」两条轨
   const withMultiTrack = useCallback((proj) => ensureDefaultTracks(proj), []);
+  // 离开草稿前的统一确认：任何会丢弃当前草稿的操作都先问一句
+  const confirmDiscardDraft = useCallback(() => {
+    if (!draftRef.current) return true;
+    return window.confirm('当前是未保存草稿，继续将丢弃草稿（不会保存到工程库）。确定继续吗？');
+  }, []);
   const openProject = useCallback(async (id) => {
+    if (!confirmDiscardDraft()) return;
     const full = withMultiTrack(await api.getProject(id));
     setProject(full);
+    setIsDraft(false);                       // 打开的是正式工程，退出草稿态
+    sessionStorage.removeItem('abusub.draft');
     sessionStorage.removeItem('abusub.closed');
     sessionStorage.setItem('abusub.current', id);
-  }, [withMultiTrack]);
-  const saveCurrent = useCallback(async () => { const latest = projectRef.current; if (latest) await api.saveProject(latest); }, []);
+  }, [withMultiTrack, confirmDiscardDraft]);
+  // 显式保存：草稿此时才真正落盘、转为正式工程；正式工程正常覆盖保存
+  const saveCurrent = useCallback(async () => {
+    const latest = projectRef.current;
+    if (!latest) return;
+    await api.saveProject(latest);
+    if (draftRef.current) {
+      setIsDraft(false);
+      sessionStorage.removeItem('abusub.draft');
+    }
+    sessionStorage.setItem('abusub.current', latest.id);
+  }, []);
+  // 丢弃当前草稿（不落盘）
+  const discardDraft = useCallback(() => {
+    setIsDraft(false);
+    sessionStorage.removeItem('abusub.draft');
+  }, []);
+  // 新建草稿：只放内存 + sessionStorage，不写后端、不进工程库；显式保存后才成为正式工程
+  const createDraft = useCallback(() => {
+    if (!confirmDiscardDraft()) return;
+    const full = withMultiTrack({
+      version: 1, id: 'prj-' + Math.random().toString(36).slice(2, 10),
+      name: '未命名工程', mode: 'karaoke', createdAt: Date.now(), updatedAt: Date.now(),
+      duration: 0, media: {}, settings: {}, style: DEFAULT_STYLE, subtitles: [], selectedId: null
+    });
+    setProject(full);
+    setIsDraft(true);
+    sessionStorage.setItem('abusub.draft', JSON.stringify(full));
+    sessionStorage.removeItem('abusub.closed');
+    sessionStorage.removeItem('abusub.current');
+    go('/editor');
+  }, [go, withMultiTrack, confirmDiscardDraft]);
   const deleteProject = useCallback(async (id) => {
     await api.deleteProject(id);
     if (project && project.id === id) {
@@ -4491,8 +4537,9 @@ function Root() {
       sessionStorage.removeItem('abusub.current');
     }
   }, [project]);
+  // 创建正式工程（四步向导/直播保存）：带内容，落盘即正式
   const createProject = useCallback(async (p) => {
-    // 兼容：传入字符串则按旧逻辑建空工程；传入对象则原样保存（四步向导）
+    if (!confirmDiscardDraft()) return;
     let full = (typeof p === 'string')
       ? { version: 1, id: 'prj-' + Math.random().toString(36).slice(2, 10),
           name: p || '未命名工程', mode: 'karaoke', createdAt: Date.now(), updatedAt: Date.now(),
@@ -4505,14 +4552,24 @@ function Root() {
     full.settings = { ...(full.settings || {}), canvas: c, resolution: canvasRes(c) };
     full = withMultiTrack(full);
     await api.saveProject(full); setProject(full);
+    setIsDraft(false);
+    sessionStorage.removeItem('abusub.draft');
     sessionStorage.removeItem('abusub.closed');
     sessionStorage.setItem('abusub.current', full.id); go('/editor');
-  }, [go, withMultiTrack]);
+  }, [go, withMultiTrack, confirmDiscardDraft]);
 
-  // 直接访问 #/editor 或刷新时，从后端恢复最近工程（用户主动"关闭项目"后不自动恢复）
+  // 直接访问 #/editor 或刷新时，先恢复未保存草稿，再退回最近工程（用户主动"关闭项目"后不自动恢复）
   useEffect(() => {
     if (project) return;
     if (sessionStorage.getItem('abusub.closed') === '1') return;
+    const draftRaw = sessionStorage.getItem('abusub.draft');
+    if (draftRaw) {
+      try {
+        const d = JSON.parse(draftRaw);
+        setProject(withMultiTrack(d)); setIsDraft(true);
+        return;
+      } catch (e) { sessionStorage.removeItem('abusub.draft'); }
+    }
     const id = sessionStorage.getItem('abusub.current');
     if (id) {
       api.getProject(id).then(p => setProject(withMultiTrack(p))).catch(() => sessionStorage.removeItem('abusub.current'));
@@ -4523,7 +4580,22 @@ function Root() {
     }
   }, [route, project, withMultiTrack]);
 
-  const ctx = { health, collapsed, setCollapsed, project, setProject, go, openProject, saveCurrent, createProject, deleteProject,
+  // 草稿态下把每一次编辑同步进 sessionStorage，刷新不丢；正式工程不写草稿快照
+  useEffect(() => {
+    if (!isDraft || !project) return;
+    try { sessionStorage.setItem('abusub.draft', JSON.stringify(project)); } catch (e) {}
+  }, [isDraft, project]);
+
+  // 关闭/刷新标签页时的浏览器级未保存提示（草稿只存在本标签 sessionStorage）
+  useEffect(() => {
+    if (!isDraft) return;
+    const onBeforeUnload = (e) => { e.preventDefault(); e.returnValue = ''; };
+    window.addEventListener('beforeunload', onBeforeUnload);
+    return () => window.removeEventListener('beforeunload', onBeforeUnload);
+  }, [isDraft]);
+
+  const ctx = { health, collapsed, setCollapsed, project, setProject, isDraft, go, openProject, saveCurrent,
+    createProject, createDraft, discardDraft, deleteProject,
     customTemplates, saveTemplate, refreshTemplates };
 
   let page;
