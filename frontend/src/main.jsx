@@ -985,21 +985,25 @@ function StudioFrame({ project, dirty, mode, onModeChange, go, health, left, rig
           {onExport && <button className="studio-action primary" onClick={onExport}>导出</button>}
         </div>
       </header>
-      <div className="studio-meta">
-        {renaming
-          ? <input className="proj-rename-input" autoFocus value={nameDraft}
-              onChange={e => setNameDraft(e.target.value)}
-              onBlur={commitRename}
-              onKeyDown={e => { if (e.key === 'Enter') commitRename(); if (e.key === 'Escape') setRenaming(false); }} />
-          : <span className={'proj-rename' + (onRename ? '' : ' readonly')} title={onRename ? '点击重命名工程' : ''} onClick={beginRename}>
-              项目名称：{p?.name || '未命名工程'}{onRename && <span className="proj-rename-pen">✎</span>}{dirty && <i className="studio-dirty" title="有未保存修改">●</i>}
-            </span>}
-      </div>
-      <div className="studio-body">
-        <aside className="studio-left">{left}</aside>
-        <div className="studio-splitter studio-splitter-v" title="拖动调整左侧面板宽度" onMouseDown={e => startResize('left', e)}><i></i></div>
-        <main className="studio-center">{children}</main>
-        <div className="studio-splitter studio-splitter-v" title="拖动调整右侧面板宽度" onMouseDown={e => startResize('right', e)}><i></i></div>
+      <div className="studio-main">
+        <div className="studio-work">
+          <div className="studio-meta">
+            {renaming
+              ? <input className="proj-rename-input" autoFocus value={nameDraft}
+                  onChange={e => setNameDraft(e.target.value)}
+                  onBlur={commitRename}
+                  onKeyDown={e => { if (e.key === 'Enter') commitRename(); if (e.key === 'Escape') setRenaming(false); }} />
+              : <span className={'proj-rename' + (onRename ? '' : ' readonly')} title={onRename ? '点击重命名工程' : ''} onClick={beginRename}>
+                  项目名称：{p?.name || '未命名工程'}{onRename && <span className="proj-rename-pen">✎</span>}{dirty && <i className="studio-dirty" title="有未保存修改">●</i>}
+                </span>}
+          </div>
+          <div className="studio-body">
+            <aside className="studio-left">{left}</aside>
+            <div className="studio-splitter studio-splitter-v" title="拖动调整左侧面板宽度" onMouseDown={e => startResize('left', e)}><i></i></div>
+            <main className="studio-center">{children}</main>
+          </div>
+        </div>
+        <div className="studio-splitter studio-splitter-v studio-splitter-right" title="拖动调整属性面板宽度" onMouseDown={e => startResize('right', e)}><i></i></div>
         <aside className="studio-right">{right}</aside>
       </div>
       <div className="studio-splitter studio-splitter-h" title="拖动调整时间轴高度" onMouseDown={e => startResize('bottom', e)}><i></i></div>
