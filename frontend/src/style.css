@@ -1018,6 +1018,31 @@ body{font-size:var(--fs-md);line-height:1.5}
 .hero h1{font-size:48px}
 .hero p{font-size:16px}
 .hero-badge{font-size:11px;margin-bottom:20px}
+
+/* ---------- 帮助中心 ---------- */
+.help-hero{padding:30px 34px;margin-bottom:16px;background:linear-gradient(120deg,var(--panel),var(--panel2))}
+.help-hero-title{font-size:21px;font-weight:700;letter-spacing:-.01em}
+.help-hero-sub{color:var(--muted);font-size:13px;margin-top:8px}
+.help-hero-actions{display:flex;gap:10px;margin-top:18px;flex-wrap:wrap}
+.help-hero-actions button,.help-foot button{padding:8px 16px;border:1px solid var(--accent);color:var(--accent);border-radius:8px;font-size:13px;background:transparent;cursor:pointer}
+.help-hero-actions button:hover,.help-foot button:hover{background:rgba(255,176,32,.12)}
+.help-quick{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;padding:16px;margin-bottom:16px}
+.help-quick button{display:flex;flex-direction:column;align-items:flex-start;gap:4px;padding:14px;border:1px solid var(--line);border-radius:10px;background:var(--panel2);cursor:pointer;text-align:left;color:var(--text)}
+.help-quick button:hover{border-color:var(--accent)}
+.help-quick button b{font-size:11px;color:var(--accent);letter-spacing:.1em}
+.help-quick button span{font-size:14px;font-weight:600}
+.help-quick button small{font-size:11px;color:var(--muted);line-height:1.4}
+.help-section{padding:24px 28px;margin-bottom:14px;scroll-margin-top:24px}
+.help-section-head{display:flex;align-items:baseline;gap:12px;margin-bottom:16px;padding-bottom:12px;border-bottom:1px solid var(--line)}
+.help-section-head>span{font-size:12px;color:var(--accent);letter-spacing:.1em}
+.help-section-head h3{font-size:17px;font-weight:700}
+.help-section-head small{color:var(--muted);font-size:12px}
+.help-points{display:flex;flex-direction:column;gap:12px}
+.help-point{display:grid;grid-template-columns:120px 1fr;gap:16px;align-items:start}
+.help-point b{font-size:13px;color:var(--text);padding-top:1px}
+.help-point span{font-size:13px;color:var(--muted);line-height:1.6}
+.help-foot{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:18px 24px;color:var(--muted);font-size:12px;flex-wrap:wrap}
+@media(max-width:900px){.help-quick{grid-template-columns:repeat(2,1fr)}.help-point{grid-template-columns:1fr;gap:4px}}
 .btn{font-size:var(--fs-md);padding:10px 20px;border-radius:9px}
 .btn.lg{padding:12px 24px;font-size:15px}
 .btn.mini{padding:7px 13px;font-size:var(--fs-sm)}
