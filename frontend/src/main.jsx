@@ -1180,6 +1180,15 @@ function Timeline({ subtitles = [], time = 0, duration = 0, onSeek, fps = 30, li
     const nd = dur / nz;
     setScrollT(Math.max(0, Math.min(Math.max(0, dur - nd), center - nd / 2)));
   };
+  // 缩放工具：以点击点为锚点放大/缩小（Alt+点击缩小），保持该点在视图中的相对位置
+  const zoomAt = (clientX, out) => {
+    const t = timeAt(clientX);
+    const frac = (t - viewStart) / Math.max(0.001, viewDur);
+    const nz = Math.max(1, Math.min(16, zoom * (out ? 1 / 1.5 : 1.5)));
+    setZoom(nz);
+    const nd = dur / nz;
+    setScrollT(Math.max(0, Math.min(Math.max(0, dur - nd), t - frac * nd)));
+  };
   // 底部标准水平滚动条：滑块拖动 / 点轨道 / 左右箭头，平移视图窗口（缩放交给顶部工具栏）
   const scrollTrackRef = React.useRef(null);
   const beginScrollDrag = (e) => {
@@ -1241,7 +1250,7 @@ function Timeline({ subtitles = [], time = 0, duration = 0, onSeek, fps = 30, li
     window.addEventListener('mousemove', move);
     window.addEventListener('mouseup', up);
   };
-  // 工具快捷键 V/H/C/T（输入框聚焦时不拦截）
+  // 工具快捷键 V/H/C/T/Z（输入框聚焦时不拦截）
   React.useEffect(() => {
     const onKey = (e) => {
       const tag = (e.target && e.target.tagName) || '';
@@ -1251,6 +1260,7 @@ function Timeline({ subtitles = [], time = 0, duration = 0, onSeek, fps = 30, li
       else if (k === 'h') setToolSafe('hand');
       else if (k === 'c') setToolSafe('cut');
       else if (k === 't') setToolSafe('text');
+      else if (k === 'z') setToolSafe('zoom');
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -1263,7 +1273,11 @@ function Timeline({ subtitles = [], time = 0, duration = 0, onSeek, fps = 30, li
     const frac = (clientX - r.left - 64) / Math.max(1, r.width - 64);
     return Math.max(0, Math.min(dur, viewStart + frac * viewDur));
   };
-  const seek = (e) => { if (seekDisabled) return; onSeek && onSeek(timeAt(e.clientX)); };
+  const seek = (e) => {
+    if (tool === 'zoom') { zoomAt(e.clientX, e.altKey); return; }
+    if (seekDisabled) return;
+    onSeek && onSeek(timeAt(e.clientX));
+  };
   const realPeaks = waveform && waveform.peaks && waveform.peaks.length ? waveform.peaks : null;
   // 波形条数对齐后端峰值密度：每根约 2~3px，密集细条才是波形观感，而不是宽柱子
   const WAVE_BARS = 600;
@@ -1302,6 +1316,11 @@ function Timeline({ subtitles = [], time = 0, duration = 0, onSeek, fps = 30, li
       onRegion(a, Math.min(dur, a + 2));
       return;
     }
+    // 缩放工具：点击以该点为中心放大，Alt+点击缩小
+    if (tool === 'zoom') {
+      zoomAt(e.clientX, e.altKey);
+      return;
+    }
     const t = timeAt(e.clientX);
     setDrag({ a: t, b: t });
     const move = (ev) => setDrag(d => d ? { ...d, b: timeAt(ev.clientX) } : d);
@@ -1325,6 +1344,7 @@ function Timeline({ subtitles = [], time = 0, duration = 0, onSeek, fps = 30, li
   // 跨轨：拖动中按鼠标 Y 命中的轨道判定目标轨，松手时若换轨则把该行移到目标轨、时间段保持不变
   const beginClipDrag = (e, s, trackId) => {
     if (e.button !== 0) return;
+    if (tool === 'zoom') { e.stopPropagation(); zoomAt(e.clientX, e.altKey); return; }
     e.stopPropagation(); e.preventDefault();
     // 剃刀工具：单击块即剪断；手型/文字工具：交给 lane 处理，不在块上拖动
     if (tool === 'cut') { if (onClipCut) onClipCut(trackId, s.id); return; }
@@ -1382,7 +1402,7 @@ function Timeline({ subtitles = [], time = 0, duration = 0, onSeek, fps = 30, li
   // 后面的字按各自原时长比例分摊被挤掉/腾出的时间，字间无缝；末字右边界视为整句出点，拖动改整句长度。
   const beginSylDrag = (e, s, trackId, k) => {
     if (e.button !== 0) return;
-    if (tool === 'hand' || tool === 'cut' || tool === 'text') return; // 这些工具交给整块/其它逻辑
+    if (tool === 'hand' || tool === 'cut' || tool === 'text' || tool === 'zoom') return; // 这些工具交给整块/其它逻辑
     if (!onSylChange) return;
     e.stopPropagation(); e.preventDefault();
     const arr = (s.syllables || []).filter(w => w && isFinite(w.start) && isFinite(w.end));
@@ -1436,7 +1456,7 @@ function Timeline({ subtitles = [], time = 0, duration = 0, onSeek, fps = 30, li
   // 整句首尾始终不动：空隙占掉的时间从后面字的跨度里等比挤出/让出，保证出点 = 原末字出点。
   const beginGapDrag = (e, s, trackId, gapIdx) => {
     if (e.button !== 0) return;
-    if (tool === 'hand' || tool === 'cut' || tool === 'text') return;
+    if (tool === 'hand' || tool === 'cut' || tool === 'text' || tool === 'zoom') return;
     if (!onSylChange) return;
     e.stopPropagation(); e.preventDefault();
     const arr = (s.syllables || []).filter(w => w && isFinite(w.start) && isFinite(w.end));
@@ -1561,6 +1581,7 @@ function Timeline({ subtitles = [], time = 0, duration = 0, onSeek, fps = 30, li
         <div className="tl-toolrail">
           <button className={'tl-toolbtn' + (tool === 'select' ? ' on' : '')} title="选择工具 (V)：拖块移动/伸缩" onClick={() => setToolSafe('select')}>↖</button>
           <button className={'tl-toolbtn' + (tool === 'hand' ? ' on' : '')} title="手型工具 (H)：拖动平移视图" onClick={() => setToolSafe('hand')}>✋</button>
+          <button className={'tl-toolbtn' + (tool === 'zoom' ? ' on' : '')} title="缩放工具 (Z)：点击时间轴放大 / Alt+点击缩小" onClick={() => setToolSafe('zoom')}>⊕</button>
           <button className={'tl-toolbtn' + (tool === 'cut' ? ' on' : '')} title="剃刀工具 (C)：单击块剪断" onClick={() => setToolSafe('cut')}>✂</button>
           <button className={'tl-toolbtn' + (tool === 'text' ? ' on' : '')} title="文字工具 (T)：在预览画布点选/新增/编辑字幕" onClick={() => setToolSafe('text')}>T</button>
           <div className="tl-toolrail-sep" aria-hidden="true"></div>
@@ -1568,10 +1589,10 @@ function Timeline({ subtitles = [], time = 0, duration = 0, onSeek, fps = 30, li
           <button className="tl-toolbtn tl-toolbtn-history" title="重做 (Ctrl+Shift+Z)" disabled={!onRedo || !canRedo} onClick={() => onRedo && onRedo()}>↷</button>
         </div>
         <div className="tl-track-area" style={{ '--tl-headw': '64px' }}>
-      <div className={'tl-ruler' + (tool === 'hand' ? ' pan' : tool === 'cut' ? ' cut' : tool === 'text' ? ' txt' : '')} onClick={seek}>
+      <div className={'tl-ruler' + (tool === 'hand' ? ' pan' : tool === 'cut' ? ' cut' : tool === 'text' ? ' txt' : tool === 'zoom' ? ' zoom' : '')} onClick={seek}>
         {ticks.map((t, i) => <span key={i} style={{ left: 'calc(var(--tl-headw) + (100% - var(--tl-headw)) * ' + (i / 12) + ')' }}>{fmt(t)}</span>)}
       </div>
-      <div className={'tl-lanes' + (tracks.length ? ' has-extra' : '') + (tool === 'hand' ? ' pan' : '')} ref={laneRef} onMouseDown={onDown}>
+      <div className={'tl-lanes' + (tracks.length ? ' has-extra' : '') + (tool === 'hand' ? ' pan' : tool === 'zoom' ? ' zoom' : '')} ref={laneRef} onMouseDown={onDown}>
         {filmstrip.length > 0 && <div className="tl-filmstrip">
           {filmstrip.map((src, i) => {
             const t0 = i / filmstrip.length * dur;
@@ -4116,6 +4137,7 @@ function Editor() {
             ['Home / End', '跳到开头 / 结尾'], ['↑ / ↓', '选中上一行 / 下一行'],
             ['I / O', '设当前行为入点 / 出点'], ['Delete', '删除选中字幕行'],
             ['Ctrl + X / C / V', '剪切 / 复制 / 粘贴字幕行（粘贴到播放头）'],
+            ['V / H / C / T / Z', '选择 / 手型 / 剃刀 / 文字 / 缩放工具（缩放时 Alt+点击缩小）'],
             ['Ctrl + Z', '撤销'], ['Ctrl + Shift + Z', '重做'], ['Ctrl + S', '保存工程'], ['?', '打开 / 关闭快捷键面板']
           ].map(([k, v]) => <div key={k} className="shortcut-row"><kbd>{k}</kbd><span>{v}</span></div>)}
         </div>

@@ -691,6 +691,7 @@ nav::-webkit-scrollbar-thumb{background:#2c3340;border-radius:3px}
 .tl-meter-db em{font-style:normal;font-size:7px;color:#454e5c}
 .tl-ruler.pan,.tl-lanes.pan{cursor:grab}.tl-lanes.pan:active{cursor:grabbing}
 .tl-ruler.cut{cursor:crosshair}.tl-ruler.txt{cursor:text}
+.tl-ruler.zoom,.tl-lanes.zoom{cursor:zoom-in}
 .tl-ruler{height:20px;flex:0 0 20px;position:relative;border-bottom:1px solid var(--studio-line);cursor:pointer;overflow:hidden}
 .tl-ruler span{position:absolute;top:3px;font:9px var(--font-mono);color:#5d6878;transform:translateX(-50%)}
 .tl-lanes{flex:1;min-height:0;position:relative;cursor:pointer;overflow:hidden}
