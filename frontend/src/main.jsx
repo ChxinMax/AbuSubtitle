@@ -753,10 +753,11 @@ function StudioFrame({ project, dirty, mode, onModeChange, go, health, left, rig
     if (onRename) await onRename(name);
   };
   const [openMenu, setOpenMenu] = useState(null);   // 当前展开的顶级菜单 label
-  const [helpView, setHelpView] = useState(null);   // 帮助弹窗：about / log / version / diagnostics
+  const [helpView, setHelpView] = useState(null);   // 帮助弹窗：about / diagnostics
   const [logText, setLogText] = useState('');
   const [logFile, setLogFile] = useState('');
   const [logLoading, setLogLoading] = useState(false);
+  const [logOpen, setLogOpen] = useState(false);
   const [versionInfo, setVersionInfo] = useState(null);
   const [diagInfo, setDiagInfo] = useState(null);
   const menuRef = useRef(null);
@@ -775,13 +776,7 @@ function StudioFrame({ project, dirty, mode, onModeChange, go, health, left, rig
   }, []);
   const openHelp = (kind) => {
     setHelpView(kind);
-    if (kind === 'log') {
-      setLogText(''); setLogLoading(true);
-      api.logs(300).then(r => { setLogText(r.lines.join('')); setLogFile(r.file); })
-        .catch(e => setLogText('读取日志失败：' + e.message))
-        .finally(() => setLogLoading(false));
-    }
-    if (kind === 'version') {
+    if (kind === 'about') {
       setVersionInfo(null);
       Promise.all([api.health(), api.config()])
         .then(([h, c]) => setVersionInfo({ ...h, ...c }))
@@ -789,7 +784,19 @@ function StudioFrame({ project, dirty, mode, onModeChange, go, health, left, rig
     }
     if (kind === 'diagnostics') {
       setDiagInfo(null);
+      setLogOpen(false); setLogText(''); setLogLoading(false);
       api.diagnostics().then(setDiagInfo).catch(e => setDiagInfo({ error: e.message }));
+    }
+  };
+  // 运行日志只在系统诊断内按需展开，不作为普通用户的一级菜单
+  const toggleDiagLog = () => {
+    const next = !logOpen;
+    setLogOpen(next);
+    if (next && !logText) {
+      setLogLoading(true);
+      api.logs(300).then(r => { setLogText(r.lines.join('')); setLogFile(r.file); })
+        .catch(e => setLogText('读取日志失败：' + e.message))
+        .finally(() => setLogLoading(false));
     }
   };
   // 首页能力矩阵等子组件通过事件请求打开帮助弹窗（如系统诊断）
@@ -803,8 +810,6 @@ function StudioFrame({ project, dirty, mode, onModeChange, go, health, left, rig
     setOpenMenu(null);
     switch (action) {
       case 'help:about': openHelp('about'); break;
-      case 'help:log': openHelp('log'); break;
-      case 'help:version': openHelp('version'); break;
       case 'help:diagnostics': openHelp('diagnostics'); break;
       case 'focus:backup': sessionStorage.setItem('abusub.focus', 'backup'); go('/export'); break;
       case 'focus:tasks': sessionStorage.setItem('abusub.focus', 'tasks'); go('/export'); break;
@@ -923,15 +928,9 @@ function StudioFrame({ project, dirty, mode, onModeChange, go, health, left, rig
       ['输出窗口', '/output'],
     ] },
     { label: '帮助', items: [
-      // 使用说明：帮助中心 + 快捷键
       ['使用帮助', '/help'],
       ...(onEditAction ? [['键盘快捷键', 'act:shortcuts']] : []),
       '-',
-      // 排障
-      ['日志', 'help:log'],
-      '-',
-      // 版本信息
-      ['版本', 'help:version'],
       ['关于 AbuSubtitle', 'help:about'],
     ] },
   ];
@@ -1016,16 +1015,22 @@ function StudioFrame({ project, dirty, mode, onModeChange, go, health, left, rig
     {helpView && <div className="wysiwyg-modal help-modal" onClick={() => setHelpView(null)}>
       <div className="help-modal-box" onClick={e => e.stopPropagation()}>
         <div className="wysiwyg-head">
-          <b>{helpView === 'about' ? 'AbuSubtitle帮助' : helpView === 'log' ? '日志文件' : helpView === 'diagnostics' ? '系统诊断' : '版本'}</b>
+          <b>{helpView === 'about' ? '关于 AbuSubtitle' : '系统诊断'}</b>
           <button onClick={() => setHelpView(null)}>✕</button>
         </div>
         <div className="help-modal-body">
           {helpView === 'about' && <div className="help-about">
             <p>AbuSubtitle 工业级字幕工作站 v2.1 · React 前端 + Python 后端 + GPU 推理。工程保存在本机后端，AI 识别走本机 GPU。</p>
-          </div>}
-          {helpView === 'log' && <div className="help-log-wrap">
-            <div className="help-log-path">{logFile || '后端日志文件'}</div>
-            <pre className="help-log">{logLoading ? '正在读取日志…' : (logText || '暂无日志内容')}</pre>
+            <div className="help-version">
+              {versionInfo ? <>
+                <div className="help-version-row"><span>应用版本</span><b>AbuSubtitle 工业级字幕工作站 v2.1</b></div>
+                <div className="help-version-row"><span>服务标识</span><b>{versionInfo.service || 'AbuSubtitleStation'}</b></div>
+                <div className="help-version-row"><span>构建号</span><b>{versionInfo.build || '—'}</b></div>
+                <div className="help-version-row"><span>推理模式</span><b>{versionInfo.engineMode || versionInfo.asrMode || '—'}</b></div>
+                <div className="help-version-row"><span>推理设备</span><b>{versionInfo.gpu === 'cuda' ? 'GPU (CUDA)' : (versionInfo.gpu || '—')}</b></div>
+                <div className="help-version-row"><span>引擎状态</span><b>{versionInfo.engine || '—'}</b></div>
+              </> : <div className="studio-empty">{versionInfo?.error ? '读取版本失败：' + versionInfo.error : '正在读取版本信息…'}</div>}
+            </div>
           </div>}
           {helpView === 'diagnostics' && <div className="help-version">
             {diagInfo ? <>
@@ -1040,19 +1045,16 @@ function StudioFrame({ project, dirty, mode, onModeChange, go, health, left, rig
               <div className="help-version-row"><span>磁盘可用</span><b>{diagInfo.disk?.free != null ? (diagInfo.disk.free / 1073741824).toFixed(1) + ' GB' : '—'}</b></div>
               <div className="help-version-row"><span>任务队列</span><b>排队 {diagInfo.tasks?.queued || 0} · 运行 {diagInfo.tasks?.running || 0} · 失败 {diagInfo.tasks?.error || 0}</b></div>
               <div className="hint-block" style={{ marginTop: 10 }}>
-                {diagInfo.ffmpegReady && diagInfo.frontendBuilt ? '关键链路自检通过。若导出异常，请先查看日志文件。' : '存在未就绪项，请按提示检查 ffmpeg 或重建前端产物。'}
+                {diagInfo.ffmpegReady && diagInfo.frontendBuilt ? '关键链路自检通过。若导出异常，可展开下方运行日志。' : '存在未就绪项，请按提示检查 ffmpeg 或重建前端产物。'}
+              </div>
+              <div className="help-log-toggle">
+                <button onClick={toggleDiagLog}>{logOpen ? '▾ 收起运行日志' : '▸ 运行日志（排障）'}</button>
+                {logOpen && <div className="help-log-wrap">
+                  <div className="help-log-path">{logFile || '后端日志文件'}</div>
+                  <pre className="help-log">{logLoading ? '正在读取日志…' : (logText || '暂无日志内容')}</pre>
+                </div>}
               </div>
             </> : <div className="studio-empty">{diagInfo?.error ? '读取诊断失败：' + diagInfo.error : '正在运行系统自检…'}</div>}
-          </div>}
-          {helpView === 'version' && <div className="help-version">
-            {versionInfo ? <>
-              <div className="help-version-row"><span>应用版本</span><b>AbuSubtitle 工业级字幕工作站 v2.1</b></div>
-              <div className="help-version-row"><span>服务标识</span><b>{versionInfo.service || 'AbuSubtitleStation'}</b></div>
-              <div className="help-version-row"><span>构建号</span><b>{versionInfo.build || '—'}</b></div>
-              <div className="help-version-row"><span>推理模式</span><b>{versionInfo.engineMode || versionInfo.asrMode || '—'}</b></div>
-              <div className="help-version-row"><span>推理设备</span><b>{versionInfo.gpu === 'cuda' ? 'GPU (CUDA)' : (versionInfo.gpu || '—')}</b></div>
-              <div className="help-version-row"><span>引擎状态</span><b>{versionInfo.engine || '—'}</b></div>
-            </> : <div className="studio-empty">{versionInfo?.error ? '读取版本失败：' + versionInfo.error : '正在读取版本信息…'}</div>}
           </div>}
         </div>
         <div className="help-modal-foot"><button className="btn primary" onClick={() => setHelpView(null)}>完成</button></div>
@@ -4833,7 +4835,7 @@ const HELP_SECTIONS = [
       ['视图', '工作区呈现：恢复默认布局、全屏预览、轨道与贴纸面板。'],
       ['工具', '当前工程加工：自动打轴、时间校准、逐词编辑器、快速质检，以及独立的识别/翻译/审阅流程。'],
       ['工作区', '系统运维与输出：系统诊断、任务中心、数据备份、输出窗口。'],
-      ['帮助', '排障与说明：使用帮助、键盘快捷键、日志、版本、关于。'],
+      ['帮助', '排障与说明：使用帮助、键盘快捷键、关于。'],
     ]},
   { id: 'format', no: '03', title: '格式支持', desc: '导入可回读，导出可互认',
     points: [
@@ -4871,7 +4873,7 @@ function HelpCenter({ go }) {
       </div>
     </section>)}
     <div className="help-foot panel">
-      <span>还没找到答案？到「帮助 → 日志」查看运行日志，或「工作区 → 系统诊断」跑一次链路自检。</span>
+      <span>还没找到答案？到「工作区 → 系统诊断」跑一次链路自检，必要时展开运行日志。</span>
       <button onClick={() => go('/editor')}>打开字幕编辑器</button>
     </div>
   </div>;

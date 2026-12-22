@@ -14,7 +14,7 @@ AbuSubtitle Station · 本地工作站服务（零 Web 框架，仅 Python 标�
   GET  /api/health              -> 服务/推理引擎/GPU 状态
   GET  /api/diagnostics         -> 工业级自检：ffmpeg/模型/磁盘/字体/任务/引擎
   GET  /api/config              -> 前端运行配置（推理模式、build 号）
-  GET  /api/logs?lines=300      -> 本机运行日志尾部（帮助菜单「显示日志文件」）
+  GET  /api/logs?lines=300      -> 本机运行日志尾部（系统诊断内折叠展开）
   GET  /api/formats             -> 后端字幕格式引擎能力清单（22 种）
   GET  /api/fonts               -> 本机已安装字体族名列表（样式面板字体下拉）
   GET  /api/projects            -> 工程列表
@@ -129,7 +129,7 @@ TASKS_DIR = os.path.join(BACKEND, "data", "tasks")                        # 异�
 TASK_KEEP = 30                                                            # 最多保留的终态任务数，其余启动时清理
 LIVE_DIR = os.path.join(BACKEND, "data", "live")                          # 实时直播会话记录
 TEMPLATES_DIR = os.path.join(BACKEND, "data", "templates")                # 系统样式模板库（用户另存）
-LOG_DIR = os.path.join(BACKEND, "data", "log")                             # 运行日志（帮助菜单「显示日志文件」读取）
+LOG_DIR = os.path.join(BACKEND, "data", "log")                             # 运行日志（系统诊断内按需展开读取）
 LOG_FILE = os.path.join(LOG_DIR, "server.log")
 BACKUP_DIR = os.path.join(BACKEND, "data", "backups")                      # 数据备份（工程/版本/模板/直播/素材）
 STATIC_ROOT = ROOT                                                        # 静态资源根（前端 dist 或旧版）
