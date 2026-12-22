@@ -1292,7 +1292,13 @@ body.abusub-resizing-h,body.abusub-resizing-h *{cursor:row-resize!important;user
 .tpl-view-switch button:hover{color:var(--studio-text)}
 .tpl-view-switch button.on{color:var(--studio-accent);background:rgba(240,180,41,.1);border-color:rgba(240,180,41,.45)}
 
-/* ---------- P. 画布设置弹窗（编辑菜单入口） ---------- */
+/* ---------- P. 工程设置弹窗（文件菜单入口）：画布 / 时间 / 预览 ---------- */
+.setting-tabs{display:flex;gap:4px;padding:0 18px;border-bottom:1px solid var(--studio-line,#2a313c);flex:0 0 auto}
+.setting-tabs button{font-size:12px;padding:9px 16px;background:transparent;border:none;border-bottom:2px solid transparent;color:var(--studio-muted,#8492a6);cursor:pointer;transition:color .13s,border-color .13s}
+.setting-tabs button:hover{color:var(--studio-text,#e6edf3)}
+.setting-tabs button.on{color:var(--studio-accent,#f0b429);border-bottom-color:var(--studio-accent,#f0b429);font-weight:600}
+.bg-swatch{display:inline-block;width:11px;height:11px;border-radius:2px;border:1px solid rgba(255,255,255,.25);vertical-align:-1px;margin-right:5px}
+.canvas-modal-body .studio-preset-row button{display:inline-flex;align-items:center}
 .canvas-modal-box{
   width:min(560px,92vw);max-height:86vh;overflow:auto;
   background:var(--studio-panel,#161b22);border:1px solid var(--studio-line,#2a313c);

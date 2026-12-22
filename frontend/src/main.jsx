@@ -92,6 +92,13 @@ const CANVAS_PRESETS = [
 ];
 const DEFAULT_CANVAS = { preset: 'landscape-1080p', w: 1920, h: 1080, orientation: 'landscape' };
 
+// 工程级帧率：时间轴刻度 / 时间码 SMPTE / 逐帧微调 / SCC·EDL·MicroDVD 帧码导出全链路共用（后端从 settings.fps 读）
+const FPS_OPTIONS = [23.976, 24, 25, 29.97, 30, 50, 60];
+// 时间码显示格式：smpte=HH:MM:SS:FF（帧级），seconds=MM:SS.cc（厘秒）
+const TIMECODE_FORMATS = [['smpte', 'SMPTE 帧码 (HH:MM:SS:FF)'], ['seconds', '秒 · 厘秒 (MM:SS.cc)']];
+// 预览底色：black / green / red，同时作为纯色背景 MP4 的导出底色
+const PREVIEW_BG = [['black', '黑色', '#000000'], ['green', '绿幕', '#00b40a'], ['red', '红幕', '#d32f2f']];
+
 // 老工程兼容：从 settings 还原 canvas（新版读 settings.canvas，旧版读 resolution 字符串）
 function canvasOf(project) {
   const s = (project && project.settings) || {};
@@ -845,7 +852,7 @@ function StudioFrame({ project, dirty, mode, onModeChange, go, health, left, rig
       ] : []),
       ...(onSave ? [['保存', 'save'], ['另存为（副本）', 'saveas']] : []),
       '-',
-      ...(onEditAction ? [['项目设置（画布规格）', 'act:openCanvas']] : []),
+      ...(onEditAction ? [['项目设置', 'act:openCanvas']] : []),
       '-',
       ['导出中心', '/export'],
       '-',
@@ -1966,7 +1973,8 @@ function Editor() {
   const [subFilter, setSubFilter] = useState('');   // 字幕列表搜索/筛选
   const [wordRowId, setWordRowId] = useState(null); // 词级微调：当前选中的字幕行 id
   const [showShortcuts, setShowShortcuts] = useState(false); // 快捷键帮助面板
-  const [showCanvas, setShowCanvas] = useState(false); // 画布设置弹窗（编辑菜单入口）
+  const [showCanvas, setShowCanvas] = useState(false); // 工程设置弹窗（文件菜单入口）
+  const [settingsTab, setSettingsTab] = useState('canvas'); // 工程设置分组：canvas / time / preview
   const [showAddTrack, setShowAddTrack] = useState(false); // 新增轨道弹窗（时间轴 ＋轨道 入口）
   const [newTrackRole, setNewTrackRole] = useState('caption');
   const [newTrackName, setNewTrackName] = useState('');
@@ -2061,11 +2069,15 @@ function Editor() {
   const lyricEditRef = React.useRef({ id: null, at: 0 }); // 文本行改字：连续输入合并为一条 undo
   const kbRef = React.useRef(null);      // 键盘快捷键：始终持有最新闭包
   const p = project;
+  const projRef = React.useRef(p); projRef.current = p; // 始终指向最新工程，供工程设置 undo 使用
   const fps = (p && p.settings && p.settings.fps) || 30;
+  const tcFormat = (p && p.settings && p.settings.tcFormat) || 'smpte';
   const cv = canvasOf(p);
   const projectMode = modeOf(p);
   const QC = (window.ABS && window.ABS.QC) || null;
-  const tc = (sec) => (QC && QC.secToTC ? QC.secToTC(sec, fps) : fmt(sec)); // 帧级时间码 SMPTE
+  // 时间码显示：SMPTE 帧码（帧级）/ 秒.厘秒；受工程设置 settings.tcFormat 控制
+  const tc = (sec) => tcFormat === 'seconds' ? fmt(sec)
+    : (QC && QC.secToTC ? QC.secToTC(sec, fps) : fmt(sec));
   const duration = p ? (p.duration || Math.max(0, ...(p.subtitles || []).map(s => s.end))) : 0;
   const _mediaNameLower = (p && (p.media?.name || p.media?.fileName) || '').toLowerCase();
   const _isVideo = !!((p && p.media?.type || '').startsWith('video') || /\.(mp4|mov|mkv|webm|avi)$/.test(_mediaNameLower));
@@ -2361,6 +2373,11 @@ function Editor() {
   const undo = () => {
     if (!undoRef.current.length) return;
     const snap = undoRef.current.pop();
+    if (snap.settings) { // 工程设置快照
+      redoRef.current.push({ settings: { ...(projRef.current?.settings || {}) } });
+      applySettings(snap.settings);
+      return;
+    }
     redoRef.current.push({ trackId: snap.trackId, subs: subsFor(snap.trackId) });
     setSubsOn(snap.trackId, snap.subs);
     setDirty(true);
@@ -2368,9 +2385,44 @@ function Editor() {
   const redo = () => {
     if (!redoRef.current.length) return;
     const snap = redoRef.current.pop();
+    if (snap.settings) { // 工程设置快照
+      undoRef.current.push({ settings: { ...(projRef.current?.settings || {}) } });
+      applySettings(snap.settings);
+      return;
+    }
     undoRef.current.push({ trackId: snap.trackId, subs: subsFor(snap.trackId) });
     setSubsOn(snap.trackId, snap.subs);
     setDirty(true);
+  };
+  // 应用一份工程设置快照（不改 undo 栈，供 undo/redo 直接恢复）
+  const applySettings = (settings) => {
+    const next = { ...(projRef.current?.settings || {}), ...settings };
+    setProject(prev => ({ ...prev, settings: next }));
+    if ('previewBg' in next) setPreviewBg(next.previewBg || 'black');
+    setDirty(true);
+  };
+  const settingsDragRef = React.useRef(null); // 连续拖动（range）合并为一条 undo
+  // 工程设置修改：record 控制是否进撤销栈；live 用于 range 连续拖动
+  const patchSettings = (patch, opts = {}) => {
+    const live = opts.live === true;
+    const record = opts.record !== false;
+    if (live && !settingsDragRef.current) settingsDragRef.current = { ...(projRef.current?.settings || {}) };
+    if (record && !live) {
+      undoRef.current.push({ settings: { ...(projRef.current?.settings || {}) } });
+      if (undoRef.current.length > 60) undoRef.current.shift();
+      redoRef.current = [];
+    }
+    const next = { ...(projRef.current?.settings || {}), ...patch };
+    setProject(prev => ({ ...prev, settings: next }));
+    if ('previewBg' in patch) setPreviewBg(patch.previewBg);
+    setDirty(true);
+  };
+  const commitSettingsDrag = () => {
+    if (!settingsDragRef.current) return;
+    undoRef.current.push({ settings: settingsDragRef.current });
+    if (undoRef.current.length > 60) undoRef.current.shift();
+    redoRef.current = [];
+    settingsDragRef.current = null;
   };
   const patchStyle = (patch) => {
     const cur = { ...DEFAULT_STYLE, ...(p.style || {}) };
@@ -2399,8 +2451,7 @@ function Editor() {
   };
   const patchCanvas = (patch) => {
     const next = { ...cv, ...patch };
-    setProject({ ...p, settings: { ...(p.settings || {}), canvas: next, resolution: canvasRes(next), safeArea: p.settings?.safeArea || 90 } });
-    setDirty(true);
+    patchSettings({ canvas: next, resolution: canvasRes(next) });
   };
   // 片头/片尾卡片：只改工程字段，预览与导出都从同一份数据读
   const patchCard = (which, patch) => {
@@ -3923,7 +3974,7 @@ function Editor() {
           className={'transport-bgbtn' + (previewBg === c ? ' on' : '')}
           style={{ '--bg': previewBgColors[c] }}
           title={'预览底色：' + ({ black: '黑色', green: '绿色', red: '红色' }[c]) + '（同时作为纯色背景 MP4 的导出底色）'}
-          onClick={() => { setPreviewBg(c); setProject(prev => prev ? { ...prev, settings: { ...(prev.settings || {}), previewBg: c } } : prev); setDirty(true); }} />)}
+          onClick={() => patchSettings({ previewBg: c })} />)}
       </div>
       <div className="transport-center">
         <div className="transport-cluster">
@@ -3995,29 +4046,75 @@ function Editor() {
         <div className="shortcuts-foot">配时流程：粘贴文本 → 点「⚡ 自动打轴」自动对齐出每行/每字时间 → 在「词级时间轴」用入/出数值与 ±1 帧微调精修 · 输入框聚焦时仅 Ctrl+S 生效</div>
       </div>
     </div>}
-    {showCanvas && <div className="wysiwyg-modal" onClick={() => setShowCanvas(false)}>
+    {showCanvas && <div className="wysiwyg-modal" onClick={() => commitSettingsDrag() || setShowCanvas(false)}>
       <div className="canvas-modal-box" onClick={e => e.stopPropagation()}>
-        <div className="wysiwyg-head"><b>画布设置</b><button onClick={() => setShowCanvas(false)}>✕</button></div>
-        <div className="canvas-modal-body">
-          <div className="studio-field"><span>画布规格（预览 · 安全区 · 烧录 · 导出全链路共用）</span>
-            <div className="studio-preset-row">
-              {CANVAS_PRESETS.map(c => <button key={c.id}
-                className={cv.preset === c.id ? 'on' : ''}
-                onClick={() => patchCanvas({ preset: c.id, w: c.w, h: c.h, orientation: c.orientation })}>{c.name}</button>)}
-            </div>
-          </div>
-          {cv.preset === 'custom' && <div className="studio-sub-times">
-            <label><span>宽 px</span><input type="number" value={cv.w} min="320" max="7680" onChange={e => patchCanvas({ w: Number(e.target.value) || 1920 })} /></label>
-            <label><span>高 px</span><input type="number" value={cv.h} min="320" max="7680" onChange={e => patchCanvas({ h: Number(e.target.value) || 1080 })} /></label>
-          </div>}
-          <div className="studio-field"><span>安全区 <b>{p.settings?.safeArea || 90}%</b></span><input type="range" min="60" max="100" value={p.settings?.safeArea || 90} onChange={e => setProject({ ...p, settings: { ...(p.settings || {}), safeArea: Number(e.target.value) } })} /></div>
-          <div className="canvas-modal-stats">
-            <div className="studio-stat"><span>当前画布</span><b>{canvasRes(cv)}</b></div>
-            <div className="studio-stat"><span>方向</span><b>{({ landscape: '横屏', portrait: '竖屏', square: '方屏', custom: '自定义' })[cv.orientation]}</b></div>
-          </div>
-          <small className="studio-hint">改画布会同步 WYSIWYG 与 MP4 导出尺寸；已烧录的字幕位置按比例缩放。安全区决定字幕离边缘的最小留白。</small>
+        <div className="wysiwyg-head"><b>工程设置</b><button onClick={() => { commitSettingsDrag(); setShowCanvas(false); }}>✕</button></div>
+        <div className="setting-tabs">
+          <button className={settingsTab === 'canvas' ? 'on' : ''} onClick={() => setSettingsTab('canvas')}>画布</button>
+          <button className={settingsTab === 'time' ? 'on' : ''} onClick={() => setSettingsTab('time')}>时间</button>
+          <button className={settingsTab === 'preview' ? 'on' : ''} onClick={() => setSettingsTab('preview')}>预览</button>
         </div>
-        <div className="canvas-modal-foot"><button className="btn primary" onClick={() => setShowCanvas(false)}>完成</button></div>
+        <div className="canvas-modal-body">
+          {settingsTab === 'canvas' && <>
+            <div className="studio-field"><span>画布规格（预览 · 安全区 · 烧录 · 导出全链路共用）</span>
+              <div className="studio-preset-row">
+                {CANVAS_PRESETS.map(c => <button key={c.id}
+                  className={cv.preset === c.id ? 'on' : ''}
+                  onClick={() => patchCanvas({ preset: c.id, w: c.w, h: c.h, orientation: c.orientation })}>{c.name}</button>)}
+              </div>
+            </div>
+            {cv.preset === 'custom' && <div className="studio-sub-times">
+              <label><span>宽 px</span><input type="number" value={cv.w} min="320" max="7680" onChange={e => patchCanvas({ w: Number(e.target.value) || 1920 })} /></label>
+              <label><span>高 px</span><input type="number" value={cv.h} min="320" max="7680" onChange={e => patchCanvas({ h: Number(e.target.value) || 1080 })} /></label>
+            </div>}
+            <div className="studio-field"><span>安全区 <b>{p.settings?.safeArea || 90}%</b></span>
+              <input type="range" min="60" max="100" value={p.settings?.safeArea || 90}
+                onChange={e => patchSettings({ safeArea: Number(e.target.value) }, { live: true })}
+                onPointerUp={commitSettingsDrag} onKeyUp={commitSettingsDrag} /></div>
+            <div className="canvas-modal-stats">
+              <div className="studio-stat"><span>当前画布</span><b>{canvasRes(cv)}</b></div>
+              <div className="studio-stat"><span>方向</span><b>{({ landscape: '横屏', portrait: '竖屏', square: '方屏', custom: '自定义' })[cv.orientation]}</b></div>
+            </div>
+            <small className="studio-hint">画布同步 WYSIWYG 与 MP4 导出尺寸，已烧录字幕按比例缩放；安全区决定字幕离边缘的最小留白。</small>
+          </>}
+          {settingsTab === 'time' && <>
+            <div className="studio-field"><span>帧率（时间轴刻度 · 时间码 · 逐帧微调 · 帧码导出全链路共用）</span>
+              <div className="studio-preset-row">
+                {FPS_OPTIONS.map(f => <button key={f}
+                  className={Math.abs(fps - f) < 0.01 ? 'on' : ''}
+                  onClick={() => patchSettings({ fps: f })}>{f} fps</button>)}
+              </div>
+            </div>
+            <div className="studio-field"><span>时间码显示格式（仅影响界面显示，不改底层秒值）</span>
+              <div className="studio-preset-row">
+                {TIMECODE_FORMATS.map(([v, label]) => <button key={v}
+                  className={tcFormat === v ? 'on' : ''}
+                  onClick={() => patchSettings({ tcFormat: v })}>{label}</button>)}
+              </div>
+            </div>
+            <div className="canvas-modal-stats">
+              <div className="studio-stat"><span>当前帧率</span><b>{fps} fps</b></div>
+              <div className="studio-stat"><span>时间码示例</span><b>{tc(65.5)}</b></div>
+            </div>
+            <small className="studio-hint">帧率写入工程，改后时间轴吸附/逐帧、时间码换算与 SCC · EDL · MicroDVD 帧码导出一起变化（23.976 / 29.97 为丢帧标准）。时间码格式只改显示样式。</small>
+          </>}
+          {settingsTab === 'preview' && <>
+            <div className="studio-field"><span>预览底色（同时作为纯色背景 MP4 的导出底色）</span>
+              <div className="studio-preset-row">
+                {PREVIEW_BG.map(([v, label, color]) => <button key={v}
+                  className={previewBg === v ? 'on' : ''}
+                  onClick={() => patchSettings({ previewBg: v })}>
+                  <i className="bg-swatch" style={{ background: color }} />{label}</button>)}
+              </div>
+            </div>
+            <div className="canvas-modal-stats">
+              <div className="studio-stat"><span>当前底色</span><b>{PREVIEW_BG.find(([v]) => v === previewBg)?.[1] || '黑色'}</b></div>
+              <div className="studio-stat"><span>用途</span><b>预览 + 纯色导出</b></div>
+            </div>
+            <small className="studio-hint">此处与预览窗下方那排底色按钮双向同步，改任一处另一处立即跟随。纯色背景 MP4 导出取这里的颜色。</small>
+          </>}
+        </div>
+        <div className="canvas-modal-foot"><button className="btn primary" onClick={() => { commitSettingsDrag(); setShowCanvas(false); }}>完成</button></div>
       </div>
     </div>}
     {showAddTrack && <div className="wysiwyg-modal" onClick={() => setShowAddTrack(false)}>
