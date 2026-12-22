@@ -1583,7 +1583,6 @@ function Dashboard({ go }) {
   const { health } = useContext(AppCtx);
   const [overview, setOverview] = useState(null);
   useEffect(() => { api.overview().then(setOverview).catch(() => {}); }, []);
-  const s = overview?.stats || {};
   const checks = overview?.checks || {};
   const gpuOk = (overview?.gpu || health?.gpu) === 'cuda';
   const hasChecks = Object.keys(checks).length > 0;
@@ -1611,15 +1610,6 @@ function Dashboard({ go }) {
           </span>
           <span className="status-chip"><i className="chip-dot muted" />后端服务已连接</span>
         </div>
-      </div>
-
-      {/* 数据概览：真实数字，来自后端聚合接口 */}
-      <div className="dash-metrics">
-        <div className="metric"><span className="metric-val">{s.projects ?? '—'}</span><span className="metric-label">工程</span></div>
-        <div className="metric"><span className="metric-val">{s.lines ?? '—'}</span><span className="metric-label">字幕行</span></div>
-        <div className="metric"><span className="metric-val">{s.formats ?? '—'}</span><span className="metric-label">导出格式</span></div>
-        <div className="metric"><span className="metric-val">{s.backups ?? '—'}</span><span className="metric-label">数据备份</span></div>
-        <div className="metric"><span className="metric-val">{s.tasksDone ?? '—'}<small>/{s.tasks ?? '—'}</small></span><span className="metric-label">完成任务</span></div>
       </div>
 
       {/* 工作场景：三种模式是进来第一个要做的决策，属于场景入口而非能力罗列 */}

@@ -1777,40 +1777,20 @@ body.abusub-resizing-h,body.abusub-resizing-h *{cursor:row-resize!important;user
 .status-chip.warn .chip-dot{background:var(--warn);box-shadow:0 0 8px rgba(255,176,32,.7)}
 .chip-dot.muted{background:var(--faint);box-shadow:none}
 
-/* 数据概览条 */
-.dash-metrics{
-  display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:1px;
-  margin-top:20px;background:var(--line);border:1px solid var(--line);
-  border-radius:var(--r-md);overflow:hidden;
-}
-.metric{
-  background:var(--panel);padding:18px 20px;display:flex;flex-direction:column;gap:4px;
-  transition:background var(--dur-fast) var(--ease-out);
-}
-.metric:hover{background:var(--panel2)}
-.metric-val{font:700 27px/1 var(--font-display);color:var(--txt);font-variant-numeric:tabular-nums;letter-spacing:-.02em}
-.metric-val small{font-size:14px;color:var(--faint);font-weight:500}
-.metric-label{font-size:11px;color:var(--muted);letter-spacing:.06em}
-
 /* 区块 */
 .dash-section{margin-top:30px}
 .dash-section .sec-title{font-size:13px;letter-spacing:.02em;color:var(--muted)}
 .dash-section .sec-title::before{content:"";width:3px;height:14px;border-radius:2px;background:var(--accent);margin-right:2px}
 
 /* 编排入场序列 */
-.dash .dash-hero,.dash .dash-metrics,.dash .dash-section{animation:rise .5s var(--ease-out) both}
-.dash .dash-metrics{animation-delay:80ms}
-.dash .dash-section:nth-of-type(1){animation-delay:160ms}
-.dash .dash-section:nth-of-type(2){animation-delay:220ms}
-.dash .dash .recent{animation-delay:280ms}
+.dash .dash-hero,.dash .dash-section{animation:rise .5s var(--ease-out) both}
+.dash .dash-section:nth-of-type(1){animation-delay:80ms}
+.dash .dash-section:nth-of-type(2){animation-delay:140ms}
+.dash .dash .recent{animation-delay:200ms}
 @keyframes rise{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
 
 /* 响应式 */
-@media (max-width:1040px){
-  .dash-metrics{grid-template-columns:repeat(3,minmax(0,1fr))}
-}
 @media (max-width:680px){
-  .dash-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
   .dash-hero{padding:28px 22px}
   .dash-hero h1{font-size:32px}
 }
