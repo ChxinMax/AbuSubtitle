@@ -1595,7 +1595,7 @@ body.abusub-resizing-h,body.abusub-resizing-h *{cursor:row-resize!important;user
   box-shadow:0 0 0 1px var(--studio-accent,#f0b429),0 4px 14px rgba(0,0,0,.5)
 }
 .tl-clip-handle{
-  position:absolute;top:0;bottom:0;width:12px;cursor:ew-resize;z-index:2;
+  position:absolute;top:0;bottom:0;width:min(12px,22%);cursor:ew-resize;z-index:9;
   background:rgba(240,180,41,.22);border:0 solid var(--studio-accent,#f0b429)
 }
 .tl-clip-handle::after{content:'';position:absolute;top:50%;left:50%;width:2px;height:14px;transform:translate(-50%,-50%);border-radius:1px;background:rgba(240,180,41,.85)}
@@ -1606,15 +1606,16 @@ body.abusub-resizing-h,body.abusub-resizing-h *{cursor:row-resize!important;user
 }
 .tl-clip-label{pointer-events:none}
 /* 变色时机青色三段带：左浅=预留变色前，中青=变色过程，右浅=变色后停留。铺满块宽、默认可见 */
-.tl-kara-band{position:absolute;left:2px;right:2px;top:40%;height:20%;z-index:4;display:flex;overflow:visible}
+.tl-kara-band{position:absolute;left:2px;right:2px;top:40%;height:20%;z-index:4;display:flex;overflow:visible;pointer-events:none}
 .tl-kara-seg{height:100%;min-width:0;pointer-events:none}
 .tl-kara-seg.pre{background:rgba(255,255,255,.72);border-right:1px solid rgba(0,0,0,.25)}
 .tl-kara-seg.sweep{background:#00e5ec}
 .tl-kara-seg.post{background:rgba(255,255,255,.5);border-left:1px solid rgba(0,0,0,.18)}
 /* 两个交界手柄：加宽命中区，hover/拖动高亮 */
 .tl-kara-edge{position:absolute;top:-3px;bottom:-3px;width:10px;transform:translateX(-50%);
-  z-index:7;cursor:ew-resize;background:rgba(255,255,255,.06)}
-/* 右边界手柄整体落在带内，避免 hold=0 时贴右端被块 overflow:hidden 裁掉一半 */
+  z-index:7;cursor:ew-resize;background:rgba(255,255,255,.06);pointer-events:auto}
+/* 左边界手柄从带内起算，右边界手柄整体落在带内，均不侵入块两端伸缩手柄 */
+.tl-kara-edge.left{transform:translateX(0)}
 .tl-kara-edge.right{transform:translateX(-100%)}
 .tl-kara-edge::after{content:'';position:absolute;top:50%;left:50%;width:2px;height:100%;transform:translate(-50%,-50%);
   background:rgba(0,0,0,.55);border-radius:1px}
@@ -1646,22 +1647,22 @@ body.abusub-resizing-h,body.abusub-resizing-h *{cursor:row-resize!important;user
 .tl-clip-label b{min-width:0;max-width:100%;display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-weight:600}
 /* 逐字深蓝小块：按 syllable 时间定位；字间分界线可拖（波纹联动调时长） */
 .tl-syl-strip{position:absolute;left:2px;right:2px;bottom:2px;height:34%;z-index:3;
-  background:rgba(0,0,0,.32);border-radius:2px;overflow:hidden}
+  background:rgba(0,0,0,.32);border-radius:2px;overflow:hidden;pointer-events:none}
 /* 选中展开时三层分区：整句文字 / 青带 / 逐字带 各有清晰高度，青带两个边界手柄加大 */
 .tl-clip.expanded .tl-kara-band,.tl-extra-clip.expanded .tl-kara-band{top:38%;height:24%;z-index:8}
 .tl-clip.expanded .tl-kara-edge,.tl-extra-clip.expanded .tl-kara-edge{width:12px}
 .tl-syl-cell{position:absolute;top:0;bottom:0;display:flex;align-items:center;justify-content:center;
   font-size:9px;line-height:1;color:#eaf1ff;background:#16307a;border-right:1px solid rgba(255,255,255,.28);
-  overflow:hidden;white-space:nowrap;cursor:ew-resize;user-select:none}
+  overflow:hidden;white-space:nowrap;cursor:ew-resize;user-select:none;pointer-events:auto}
 .tl-syl-cell:last-child{border-right:0}
 .tl-syl-cell:hover{background:#2855b8;color:#fff}
 /* 字间红色空隙：整段可拖，调整这段停顿长短（整句长度不变，后面的字按比例分摊） */
-.tl-syl-gap{position:absolute;top:0;bottom:0;z-index:6;cursor:ew-resize;
+.tl-syl-gap{position:absolute;top:0;bottom:0;z-index:6;cursor:ew-resize;pointer-events:auto;
   background:rgba(214,47,47,.5);border-left:1px solid rgba(255,255,255,.18);border-right:1px solid rgba(255,255,255,.18)}
 .tl-syl-gap:hover,.tl-syl-gap.active{background:rgba(255,213,74,.34);box-shadow:inset 0 0 0 1px rgba(255,213,74,.8)}
 /* 字间分界线手柄：细竖条+中点，hover 变亮加宽，拖动改前字时长并让后字整体平移 */
 .tl-syl-sep{position:absolute;top:0;bottom:0;width:8px;transform:translateX(-50%);
-  cursor:ew-resize;z-index:4;display:flex;align-items:center;justify-content:center}
+  cursor:ew-resize;z-index:4;display:flex;align-items:center;justify-content:center;pointer-events:auto}
 .tl-syl-sep::before{content:'';position:absolute;top:0;bottom:0;left:50%;width:1px;
   transform:translateX(-50%);background:rgba(255,255,255,.34)}
 .tl-syl-sep::after{content:'';position:relative;width:3px;height:3px;border-radius:50%;

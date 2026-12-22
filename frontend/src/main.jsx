@@ -1069,7 +1069,7 @@ function SylStrip({ s, onSylDown, onGapDown, dragK, dragGap }) {
   if (!arr.length || !isFinite(s.start) || !isFinite(s.end) || s.end <= s.start) return null;
   const span = s.end - s.start;
   const pct = (t) => Math.max(0, Math.min(100, (t - s.start) / span * 100));
-  return <span className="tl-syl-strip" onMouseDown={e => e.stopPropagation()}>{arr.map((w, i) => {
+  return <span className="tl-syl-strip">{arr.map((w, i) => {
     const l = pct(w.start), r = pct(w.end);
     const gapL = i > 0 ? pct(arr[i - 1].end) : 0;
     return <React.Fragment key={i}>
@@ -1098,7 +1098,10 @@ function KaraBand({ s, delay, hold, onDelayDown, onHoldDown, dragEdge }) {
   const h = Math.max(0, Math.min(span - d, Number(hold) || 0));
   const mid = Math.max(0.001, span - d - h);
   const pct = (v) => (v / span * 100);
-  return <span className="tl-kara-band" onMouseDown={e => e.stopPropagation()}>
+  // 青带边界手柄钳制在左右伸缩手柄内侧，避免 hold=0 / delay=0 时贴边抢走整句伸缩
+  const pad = 'min(12px, 22%)';
+  const clampLeft = (v) => `clamp(${pad}, ${Math.max(0, Math.min(100, v))}%, calc(100% - ${pad}))`;
+  return <span className="tl-kara-band">
     <i className="tl-kara-seg pre" style={{ width: pct(d) + '%' }}
       title={'预留变色前 ' + d.toFixed(2) + 's\n歌词出现后先保持白色，到变色起点才开始扫色'} />
     <i className="tl-kara-seg sweep" style={{ width: pct(mid) + '%' }}
@@ -1106,10 +1109,10 @@ function KaraBand({ s, delay, hold, onDelayDown, onHoldDown, dragEdge }) {
     <i className="tl-kara-seg post" style={{ width: pct(h) + '%' }}
       title={'全部变色后停留 ' + h.toFixed(2) + 's\n扫色完成后保持高亮多久再消失'} />
     {onDelayDown && <i className={'tl-kara-edge left' + (dragEdge === 'delay' ? ' active' : '')}
-      style={{ left: pct(d) + '%' }} title={'预留变色前 ' + d.toFixed(2) + 's\n拖动调整变色起点（往右=白色保持更久）'}
+      style={{ left: clampLeft(pct(d)) }} title={'预留变色前 ' + d.toFixed(2) + 's\n拖动调整变色起点（往右=白色保持更久）'}
       onMouseDown={e => onDelayDown(e)} />}
     {onHoldDown && <i className={'tl-kara-edge right' + (dragEdge === 'hold' ? ' active' : '')}
-      style={{ left: pct(d + mid) + '%' }} title={'变色后停留 ' + h.toFixed(2) + 's\n拖动调整停留时长（往右=停留更短）'}
+      style={{ left: clampLeft(pct(d + mid)) }} title={'变色后停留 ' + h.toFixed(2) + 's\n拖动调整停留时长（往右=停留更短）'}
       onMouseDown={e => onHoldDown(e)} />}
   </span>;
 }
@@ -1375,9 +1378,12 @@ function Timeline({ subtitles = [], time = 0, duration = 0, onSeek, fps = 30, li
     if (tool === 'hand' || tool === 'text') return;
     if (!onClipChange) return;
     const rect = e.currentTarget.getBoundingClientRect();
-    const edge = Math.min(12, rect.width / 3);
+    // 边缘判定宽度与 CSS .tl-clip-handle 的 min(12px, 22%) 严格一致，避免点在手柄上却判成平移
+    const edge = Math.min(12, rect.width * 0.22);
     const offX = e.clientX - rect.left;
-    const mode = offX <= edge ? 'left' : offX >= rect.width - edge ? 'right' : 'move';
+    // 极窄块（<28px）放不下左右手柄+中间平移区：左半改入点、右半改出点，绝不把"拉长"误判成"平移"
+    const mode = rect.width < 28 ? (offX <= rect.width / 2 ? 'left' : 'right')
+      : offX <= edge ? 'left' : offX >= rect.width - edge ? 'right' : 'move';
     const t0 = timeAt(e.clientX);
     const orig = { start: s.start, end: s.end };
     const minLen = 1 / fps;
@@ -1525,7 +1531,7 @@ function Timeline({ subtitles = [], time = 0, duration = 0, onSeek, fps = 30, li
   };
   // 青带左边界：往右拖=预留变色前更久（delay 增大，0=出现即唱，整句默认取 style.karaokeDelay）
   const beginKaraDelayDrag = (e, s, trackId) => {
-    if (e.button !== 0 || !onKaraDelayChange) return;
+    if (e.button !== 0 || !onKaraDelayChange || tool !== 'select') return;
     e.stopPropagation(); e.preventDefault();
     const span = Math.max(1 / fps, (s.end || 0) - (s.start || 0));
     const maxDelay = Math.max(0, span - 1 / fps);
@@ -1547,7 +1553,7 @@ function Timeline({ subtitles = [], time = 0, duration = 0, onSeek, fps = 30, li
     ? karaDelayDrag.delay : Math.max(0, Number(s.karaDelay ?? karaDelayDefault) || 0);
   // 青带右边界：往左拖=停留更久（右浅段变宽），往右拖=停留更短。hold 是句末之后的停留。
   const beginHoldDrag = (e, s, trackId) => {
-    if (e.button !== 0 || !onKaraHoldChange) return;
+    if (e.button !== 0 || !onKaraHoldChange || tool !== 'select') return;
     e.stopPropagation(); e.preventDefault();
     const origHold = Math.max(0, Number(s.karaHold ?? karaHoldDefault) || 0);
     const t0 = timeAt(e.clientX);
