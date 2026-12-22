@@ -1131,7 +1131,7 @@ function TlIcon({ kind }) {
   }
 }
 
-function Timeline({ subtitles = [], time = 0, duration = 0, onSeek, fps = 30, live = false, waveform = null, onRegion = null, filmstrip = [], onAddTrack = null, tracks = [], activeTrackId = '__main__', selectedId = null, onSelectTrack = null, onClipSelect = null, onClipChange = null, onSylChange = null, onClipCut = null, onClipMove = null, onKaraDelayChange = null, karaDelayDefault = 0, onKaraHoldChange = null, karaHoldDefault = 0, tool = 'select', setTool = null, spectrum = null, meter = 0, seekDisabled = false }) {
+function Timeline({ subtitles = [], time = 0, duration = 0, onSeek, fps = 30, live = false, waveform = null, onRegion = null, filmstrip = [], onAddTrack = null, tracks = [], activeTrackId = '__main__', selectedId = null, onSelectTrack = null, onClipSelect = null, onClipChange = null, onSylChange = null, onClipCut = null, onClipMove = null, onKaraDelayChange = null, karaDelayDefault = 0, onKaraHoldChange = null, karaHoldDefault = 0, tool = 'select', setTool = null, spectrum = null, meter = 0, seekDisabled = false, cards = [], onCardClick = null, onCardEdit = null }) {
   const dur = Math.max(1, duration || 0);
   const [drag, setDrag] = React.useState(null);      // 拖拽选区 {a,b}
   const [clipDrag, setClipDrag] = React.useState(null); // 字幕块拖拽预览 {id,trackId,start,end}
@@ -1149,7 +1149,12 @@ function Timeline({ subtitles = [], time = 0, duration = 0, onSeek, fps = 30, li
   const [viewportH, setViewportH] = React.useState(200);
   // 轨道高度默认自动填满时间轴：拉高时间轴 → 每行变高 → 字幕块起止手柄变大好拖
   const [rowOverride, setRowOverride] = React.useState(null); // null=自动填满
-  const autoRowH = Math.max(34, Math.min(240, Math.floor((viewportH - 52) / Math.max(1, tracks.length + 1))));
+  // 「片头片尾」轨：启用片头或片尾时由系统自动插入 1 轨（34px），两块未启用时自动收起
+  const CARD_ROW_TOP = 44, CARD_ROW_H = 34;
+  const activeCards = cards.filter(c => c.enabled);
+  const showCardRow = activeCards.length > 0;
+  const MAIN_ROW_TOP = showCardRow ? CARD_ROW_TOP + CARD_ROW_H : CARD_ROW_TOP;
+  const autoRowH = Math.max(34, Math.min(240, Math.floor((viewportH - MAIN_ROW_TOP - 8) / Math.max(1, tracks.length + 1))));
   // 选中某句时把行高提到至少 72px，让整句/变色青带/逐字三层都清晰；未选中保持紧凑自动高
   const rowH = rowOverride != null ? rowOverride : (selectedId ? Math.max(72, autoRowH) : autoRowH);
   const setRowH = (updater) => setRowOverride(prev => {
@@ -1157,7 +1162,7 @@ function Timeline({ subtitles = [], time = 0, duration = 0, onSeek, fps = 30, li
     const next = typeof updater === 'function' ? updater(cur) : updater;
     return Math.max(30, Math.min(240, next));
   });
-  const contentH = 60 + (tracks.length + 1) * rowH + 40;   // 主轨 44~44+rowH，副轨 52+rowH + i*rowH，末尾留「＋轨道」按钮一行
+  const contentH = 60 + (showCardRow ? CARD_ROW_H : 0) + (tracks.length + 1) * rowH + 40;   // 片头片尾轨 44~78，主轨紧随其后
   const maxScrollY = Math.max(0, contentH - viewportH);
   const sy = Math.max(0, Math.min(maxScrollY, scrollY));
   React.useEffect(() => {
@@ -1638,8 +1643,29 @@ function Timeline({ subtitles = [], time = 0, duration = 0, onSeek, fps = 30, li
         {realPeaks && <div className="tl-wave">{bars}</div>}
         <div className="tl-audio-label">音频</div>
         <div className="tl-lanes-inner" style={{ transform: 'translateY(' + (-sy) + 'px)' }}>
-        <div className={'tl-track-label' + (activeTrackId === '__main__' ? ' on' : '')} style={{ height: rowH + 'px' }} onMouseDown={e => e.stopPropagation()} onClick={() => onSelectTrack && onSelectTrack('__main__')}>主字幕</div>
-        <div className={'tl-track' + (clipDrag && clipDrag.targetTrack === '__main__' && clipDrag.trackId !== '__main__' ? ' drop-target' : '')} data-track-id="__main__" style={{ height: rowH + 'px' }} onMouseDown={e => e.stopPropagation()} onClick={() => onSelectTrack && onSelectTrack('__main__')}>
+        {showCardRow && <>
+        <div className="tl-card-label" style={{ top: CARD_ROW_TOP + 'px', height: CARD_ROW_H + 'px' }} onMouseDown={e => e.stopPropagation()}>片头片尾</div>
+        <div className="tl-card-lane" style={{ top: CARD_ROW_TOP + 'px', height: CARD_ROW_H + 'px' }} onMouseDown={e => e.stopPropagation()}>
+          {activeCards.map(c => {
+            const a = posOf(c.start), b = posOf(c.end);
+            if (b <= 0 || a >= 1) return null;
+            const label = c.which === 'intro' ? '片头' : '片尾';
+            return <button key={c.which} type="button"
+              className={'tl-card-clip' + (!c.visible ? ' placeholder' : '') + (c.visible && time >= c.start && time <= c.end ? ' on' : '')}
+              style={{ left: Math.max(0, a) * 100 + '%', width: Math.max(1.2, (b - Math.max(0, a)) * 100) + '%' }}
+              title={c.visible
+                ? `${label}卡片 · ${fmt(c.start)} → ${fmt(c.end)}\n单击定位到卡片中点预览 · 双击编辑文字与时间`
+                : `${label}已启用，尚未填写主文字\n单击前往填写主文字`}
+              onMouseDown={e => e.stopPropagation()}
+              onClick={e => { e.stopPropagation(); onCardClick && onCardClick(c.which, c.visible); }}
+              onDoubleClick={e => { e.stopPropagation(); onCardEdit && onCardEdit(c.which); }}>
+              <b>{label}</b> {c.visible ? c.text : '待填主文字'}
+            </button>;
+          })}
+        </div>
+        </>}
+        <div className={'tl-track-label' + (activeTrackId === '__main__' ? ' on' : '')} style={{ top: MAIN_ROW_TOP + 'px', height: rowH + 'px' }} onMouseDown={e => e.stopPropagation()} onClick={() => onSelectTrack && onSelectTrack('__main__')}>主字幕</div>
+        <div className={'tl-track' + (clipDrag && clipDrag.targetTrack === '__main__' && clipDrag.trackId !== '__main__' ? ' drop-target' : '')} data-track-id="__main__" style={{ top: MAIN_ROW_TOP + 'px', height: rowH + 'px' }} onMouseDown={e => e.stopPropagation()} onClick={() => onSelectTrack && onSelectTrack('__main__')}>
           {subtitles.filter(isPunched).map(s => <div key={s.id} role="button" tabIndex={0}
             className={'tl-clip ' + (time >= s.start && time <= s.end ? 'on' : '') + (clipDrag && clipDrag.id === s.id ? ' dragging' : '') + (activeTrackId === '__main__' && selectedId === s.id ? ' expanded' : '')}
             style={clipStyle(s)}
@@ -1658,9 +1684,9 @@ function Timeline({ subtitles = [], time = 0, duration = 0, onSeek, fps = 30, li
             <span className="tl-clip-handle right"></span>
           </div>)}
         </div>
-        {tracks.length > 0 && <div className="tl-row-resizer" style={{ top: (44 + rowH) + 'px' }} title="拖动调整轨道行高度" onMouseDown={beginRowResize}><i></i></div>}
+        {tracks.length > 0 && <div className="tl-row-resizer" style={{ top: (MAIN_ROW_TOP + rowH) + 'px' }} title="拖动调整轨道行高度" onMouseDown={beginRowResize}><i></i></div>}
         {tracks.map((t, i) => {
-          const top = 52 + rowH + i * rowH;
+          const top = MAIN_ROW_TOP + 8 + rowH + i * rowH;
           const on = activeTrackId === t.id;
           return <React.Fragment key={t.id}>
             <button className={'tl-extra-label' + (on ? ' on' : '')} style={{ top: top + 'px', height: rowH + 'px' }}
@@ -3672,8 +3698,8 @@ function Editor() {
       return <div className="studio-inspector card-editor">
         <div className="style-group-title">{which === 'intro' ? '片头卡片' : '片尾卡片'}</div>
         <div className="layout-hint">{which === 'intro'
-          ? '片头出现在成片最开始，用于放歌名/演唱者等标题文字。预览画布与 ASS/视频导出一致。'
-          : '片尾出现在成片结尾，用于放致谢/署名等文字。预览画布与 ASS/视频导出一致。'}</div>
+          ? '片头出现在成片最开始，用于放歌名/演唱者等标题文字。勾选启用后⑦时间轴自动出现「片头片尾」轨，预览画布与 ASS/视频导出一致。'
+          : '片尾出现在成片结尾，用于放致谢/署名等文字。勾选启用后⑦时间轴自动出现「片头片尾」轨，预览画布与 ASS/视频导出一致。'}</div>
         <label className="studio-check"><input type="checkbox" checked={!!card.enabled} onChange={e => patchCard(which, { enabled: e.target.checked })} /> 启用{which === 'intro' ? '片头' : '片尾'}</label>
 
         <div className="style-group-title">文字内容</div>
@@ -4200,6 +4226,20 @@ function Editor() {
     go={go} health={health} left={left} right={right}
     bottom={<Timeline subtitles={p.subtitles || []} time={time} duration={duration} fps={fps}
       waveform={waveform} filmstrip={filmstrip} onRegion={addSubFromRegion}
+      cards={modeOf(p) === 'karaoke' ? ['intro', 'outro'].map(which => {
+        const w = cardWindow(p, which);
+        const total = cardDuration(p) || duration;
+        const cd = Math.max(0.5, Number(w.card.duration) || 3);
+        // 已启用但未填主文字时也给一个占位窗口，让「片头片尾」轨在启用瞬间即可见
+        const start = w.visible ? w.start : (which === 'intro' ? 0 : Math.max(0, total - cd));
+        const end = w.visible ? w.end : (which === 'intro' ? Math.min(cd, total || cd) : total);
+        return { which, enabled: !!w.card.enabled, visible: w.visible, start, end, text: w.card.text };
+      }) : []}
+      onCardClick={(which, visible) => {
+        if (visible) { const w = cardWindow(p, which); setTime((w.start + w.end) / 2); setPlaying(false); }
+        else { setStyleScope(which); setLeftTab(which); }
+      }}
+      onCardEdit={which => { setStyleScope(which); setLeftTab(which); }}
       tracks={(p.tracks || []).map(t => ({ ...t, subs: trackSubs(p, t) }))}
       activeTrackId={activeTrackId} selectedId={editId}
       onSelectTrack={id => { switchTrack(id); }}
