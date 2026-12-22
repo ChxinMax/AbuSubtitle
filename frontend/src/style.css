@@ -193,16 +193,6 @@ nav::-webkit-scrollbar-thumb{background:#2c3340;border-radius:3px}
 .pill{font-size:11px;color:var(--muted);border:1px solid var(--line);border-radius:20px;padding:5px 12px;text-decoration:none}
 .pill.ok{color:var(--ok);border-color:rgba(74,222,128,.3)}
 
-.flow{display:flex;gap:10px;margin-top:30px;flex-wrap:wrap}
-.flow-card{
-  flex:1;min-width:130px;background:var(--panel);border:1px solid var(--line);
-  border-radius:10px;padding:15px 14px;text-align:left;transition:.15s;
-  display:flex;flex-direction:column;gap:7px;
-}
-.flow-card:hover{border-color:var(--accent);transform:translateY(-2px)}
-.flow-n{font-size:11px;color:var(--accent);font-weight:700;letter-spacing:.1em}
-.flow-label{font-size:14px;font-weight:600}
-
 /* ---------- 最近工程 ---------- */
 .recent{margin-top:28px}
 .sec-title{font-size:13px;font-weight:700;color:var(--muted);margin-bottom:12px;display:flex;align-items:center;gap:8px}
@@ -1052,8 +1042,6 @@ body{font-size:var(--fs-md);line-height:1.5}
 .export-card{padding:20px;border-radius:14px}
 .export-card h3{font-size:16px}
 .export-card p{font-size:13px}
-.flow-card{padding:17px 15px}
-.flow-label{font-size:15px}
 
 /* ---------- D. QC / 双语 / 审阅 ---------- */
 .qc-summary{font-size:14px;padding:16px 18px}

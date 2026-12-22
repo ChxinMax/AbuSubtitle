@@ -1618,21 +1618,6 @@ function Dashboard({ go }) {
         <ModeTabs active="" onSelect={(m) => go(m.id === 'live' ? '/live' : '/new?mode=' + m.id)} />
       </section>
 
-      {/* 创作流程：从素材到成片的实际操作路径；入口在左侧导航，这里只讲顺序，不重复罗列能力 */}
-      <section className="dash-section">
-        <div className="sec-title">创作流程 <span className="count">从素材到成片</span></div>
-        <div className="flow">
-          {[
-            { s: '素材导入', to: '/new' }, { s: '字幕识别', to: '/asr' }, { s: '词级编辑', to: '/editor' },
-            { s: '风格样式', to: '/editor' }, { s: '成片导出', to: '/export' }, { s: '直播输出', to: '/live' },
-          ].map((x, i) => (
-            <button key={x.s} className="flow-card" onClick={() => go(x.to)}>
-              <span className="flow-n">0{i + 1}</span><span className="flow-label">{x.s}</span>
-            </button>
-          ))}
-        </div>
-      </section>
-
       <Projects />
     </div>
   );
