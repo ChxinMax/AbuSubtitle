@@ -1114,7 +1114,7 @@ function TlIcon({ kind }) {
   }
 }
 
-function Timeline({ subtitles = [], time = 0, duration = 0, onSeek, fps = 30, live = false, waveform = null, onRegion = null, filmstrip = [], onAddTrack = null, tracks = [], activeTrackId = '__main__', selectedId = null, onSelectTrack = null, onClipSelect = null, onClipChange = null, onSylChange = null, onClipCut = null, onClipMove = null, onKaraDelayChange = null, karaDelayDefault = 0, onKaraHoldChange = null, karaHoldDefault = 0, tool = 'select', setTool = null, spectrum = null, meter = 0, seekDisabled = false }) {
+function Timeline({ subtitles = [], time = 0, duration = 0, onSeek, fps = 30, live = false, waveform = null, hasAudio = false, onRegion = null, filmstrip = [], onAddTrack = null, tracks = [], activeTrackId = '__main__', selectedId = null, onSelectTrack = null, onClipSelect = null, onClipChange = null, onSylChange = null, onClipCut = null, onClipMove = null, onKaraDelayChange = null, karaDelayDefault = 0, onKaraHoldChange = null, karaHoldDefault = 0, tool = 'select', setTool = null, spectrum = null, meter = 0, seekDisabled = false }) {
   const dur = Math.max(1, duration || 0);
   const [drag, setDrag] = React.useState(null);      // 拖拽选区 {a,b}
   const [clipDrag, setClipDrag] = React.useState(null); // 字幕块拖拽预览 {id,trackId,start,end}
@@ -1293,27 +1293,23 @@ function Timeline({ subtitles = [], time = 0, duration = 0, onSeek, fps = 30, li
     onSeek && onSeek(timeAt(e.clientX));
   };
   const realPeaks = waveform && waveform.peaks && waveform.peaks.length ? waveform.peaks : null;
+  const waveDur = waveform && waveform.duration > 0 ? waveform.duration : dur;
   // 波形条数对齐后端峰值密度：每根约 2~3px，密集细条才是波形观感，而不是宽柱子
+  // 没有真实峰值就不画波形：未挂载音源时音频轨保持空，绝不伪造锯齿占位
   const WAVE_BARS = 600;
-  const bars = Array.from({ length: WAVE_BARS }, (_, i) => {
+  const bars = realPeaks ? Array.from({ length: WAVE_BARS }, (_, i) => {
     const t = viewStart + viewDur * i / WAVE_BARS;
-    let h;
-    if (realPeaks) {
-      // 线性插值取样：缩放/滚动时相邻条高度平滑过渡，避免 floor 索引造成的阶梯平顶
-      const pos = dur > 0 ? (t / dur) * realPeaks.length : 0;
-      const i0 = Math.max(0, Math.min(realPeaks.length - 1, Math.floor(pos)));
-      const i1 = Math.min(realPeaks.length - 1, i0 + 1);
-      const a = realPeaks[i0], b = realPeaks[i1];
-      // 幂次增强：RMS 峰值小振幅段偏矮，开方后整体更饱满，接近专业软件的实心波形带
-      const peak = a + (b - a) * (pos - i0);
-      h = Math.max(2, Math.pow(peak, 0.72) * 96);
-    } else {
-      // 无真实波形时的降级显示：仍保持密集细条、上下对称
-      const hit = subtitles.find(s => t >= s.start && t <= s.end);
-      h = hit ? 32 + Math.min(64, String(hit.text || '').length * 3 + (hit.syllables || []).length * 2) : 6 + (i % 11) * 2;
-    }
+    if (t > waveDur) return null; // 超出音频实际时长不画，避免尾段被最后一根峰值拉平
+    // 线性插值取样：缩放/滚动时相邻条高度平滑过渡，避免 floor 索引造成的阶梯平顶
+    const pos = waveDur > 0 ? (t / waveDur) * realPeaks.length : 0;
+    const i0 = Math.max(0, Math.min(realPeaks.length - 1, Math.floor(pos)));
+    const i1 = Math.min(realPeaks.length - 1, i0 + 1);
+    const a = realPeaks[i0], b = realPeaks[i1];
+    // 幂次增强：RMS 峰值小振幅段偏矮，开方后整体更饱满，接近专业软件的实心波形带
+    const peak = a + (b - a) * (pos - i0);
+    const h = Math.max(2, Math.pow(peak, 0.72) * 96);
     return <i key={i} style={{ height: h + '%' }} />;
-  });
+  }).filter(Boolean) : [];
   const onDown = (e) => {
     if (!onRegion || e.button !== 0) return;
     // 手型工具：拖动平移视图
@@ -1619,8 +1615,8 @@ function Timeline({ subtitles = [], time = 0, duration = 0, onSeek, fps = 30, li
               width: Math.max(0.5, (t1 - t0) / viewDur * 100) + '%' }} />;
           })}
         </div>}
-        <div className="tl-wave">{bars}</div>
-        <div className="tl-audio-label">音频</div>
+        {realPeaks && <div className="tl-wave">{bars}</div>}
+        {(hasAudio || realPeaks) && <div className="tl-audio-label">音频</div>}
         <div className="tl-lanes-inner" style={{ transform: 'translateY(' + (-sy) + 'px)' }}>
         <div className={'tl-track-label' + (activeTrackId === '__main__' ? ' on' : '')} style={{ height: rowH + 'px' }} onMouseDown={e => e.stopPropagation()} onClick={() => onSelectTrack && onSelectTrack('__main__')}>主字幕</div>
         <div className={'tl-track' + (clipDrag && clipDrag.targetTrack === '__main__' && clipDrag.trackId !== '__main__' ? ' drop-target' : '')} data-track-id="__main__" style={{ height: rowH + 'px' }} onMouseDown={e => e.stopPropagation()} onClick={() => onSelectTrack && onSelectTrack('__main__')}>
@@ -4113,7 +4109,7 @@ function Editor() {
   return <StudioFrame project={p} dirty={dirty} mode={projectMode} onModeChange={switchMode}
     go={go} health={health} left={left} right={right}
     bottom={<Timeline subtitles={p.subtitles || []} time={time} duration={duration} fps={fps}
-      waveform={waveform} filmstrip={filmstrip} onRegion={addSubFromRegion}
+      waveform={waveform} hasAudio={!!mediaUrl} filmstrip={filmstrip} onRegion={addSubFromRegion}
       tracks={(p.tracks || []).map(t => ({ ...t, subs: trackSubs(p, t) }))}
       activeTrackId={activeTrackId} selectedId={editId}
       onSelectTrack={id => { switchTrack(id); }}
