@@ -97,8 +97,11 @@ const DEFAULT_CANVAS = { preset: 'landscape-1080p', w: 1920, h: 1080, orientatio
 const FPS_OPTIONS = [23.976, 24, 25, 29.97, 30, 50, 60];
 // 时间码显示格式：smpte=HH:MM:SS:FF（帧级），seconds=MM:SS.cc（厘秒）
 const TIMECODE_FORMATS = [['smpte', 'SMPTE 帧码 (HH:MM:SS:FF)'], ['seconds', '秒 · 厘秒 (MM:SS.cc)']];
-// 预览底色：black / green / red，同时作为纯色背景 MP4 的导出底色
+// 预览底色：预设键 black/green/red 或任意 #RRGGBB 自定义色，同时作为纯色背景 MP4 的导出底色
 const PREVIEW_BG = [['black', '黑色', '#000000'], ['green', '绿幕', '#00b40a'], ['red', '红幕', '#d32f2f']];
+const isHexColor = (v) => /^#[0-9a-fA-F]{6}$/.test(String(v || ''));
+const previewBgColor = (v) => (PREVIEW_BG.find(([k]) => k === v)?.[2]) || (isHexColor(v) ? String(v).toLowerCase() : '#000000');
+const previewBgName = (v) => (PREVIEW_BG.find(([k]) => k === v)?.[1]) || (isHexColor(v) ? String(v).toUpperCase() : '黑色');
 
 // 老工程兼容：从 settings 还原 canvas（新版读 settings.canvas，旧版读 resolution 字符串）
 function canvasOf(project) {
@@ -2044,9 +2047,11 @@ function Editor() {
   const [loop, setLoop] = useState(false);          // 循环播放
   const [previewZoom, setPreviewZoom] = useState(1); // 预览区缩放（1/2 · 1/1 · 2/1），只改画面显示尺寸不动底层数据
   const [fitMode, setFitMode] = useState('fit');     // 画面适配：适合(保持比例) / 填充(铺满)
-  const [previewBg, setPreviewBg] = useState(() => (project?.settings?.previewBg || 'black')); // 预览底色：black / green / red（纯色幕布，同时作为「纯色背景 MP4」导出底色）
+  const [previewBg, setPreviewBg] = useState(() => (project?.settings?.previewBg || 'black')); // 预览底色：预设键或任意 #RRGGBB（纯色幕布，同时作为「纯色背景 MP4」导出底色）
   // 切换工程时同步预览底色；工程里没有该字段时沿用当前值（默认黑）
   useEffect(() => { if (project?.settings?.previewBg) setPreviewBg(project.settings.previewBg); }, [project?.id]);
+  const [bgHexDraft, setBgHexDraft] = useState(() => previewBgColor(previewBg));
+  useEffect(() => { setBgHexDraft(previewBgColor(previewBg)); }, [previewBg]);
   const [showSafe, setShowSafe] = useState(true);       // 安全框显示开关
   const stageCanvasRef = useRef(null);                  // 预览画布容器，全屏目标
   const [waveform, setWaveform] = useState(null);
@@ -4018,8 +4023,7 @@ function Editor() {
     const up = () => { window.removeEventListener('mousemove', move); window.removeEventListener('mouseup', up); };
     window.addEventListener('mousemove', move); window.addEventListener('mouseup', up);
   };
-  // 预览底色（纯色幕布）：黑 / 绿幕 / 红幕，只影响预览画布背景，不改工程数据
-  const previewBgColors = { black: '#000000', green: '#00b40a', red: '#d32f2f' };
+  // 预览底色（纯色幕布）：预设键或任意 #RRGGBB，写入工程设置并同步纯色背景导出
   const toggleStageFullscreen = () => {
     const el = stageCanvasRef.current;
     if (!el) return;
@@ -4039,7 +4043,7 @@ function Editor() {
       onDragOver={e => { e.preventDefault(); setDragOver(true); }}
       onDragLeave={e => { if (e.currentTarget === e.target) setDragOver(false); }}
       onDrop={onDrop}>
-      <div className={'stage-frame' + (fitMode === 'fill' ? ' fill' : '')} style={{ '--ar': (cv.w / cv.h).toFixed(4), '--zoom': previewZoom, backgroundColor: previewBgColors[previewBg] }}>
+      <div className={'stage-frame' + (fitMode === 'fill' ? ' fill' : '')} style={{ '--ar': (cv.w / cv.h).toFixed(4), '--zoom': previewZoom, backgroundColor: previewBgColor(previewBg) }}>
         {isVideo && mediaUrl && <video ref={mediaRef} src={mediaUrl} className="stage-video" playsInline
           onError={() => setMediaError('视频素材加载失败，请在左侧重新导入')} />}
         <canvas ref={canvasRef} className="stage-preview"></canvas>
@@ -4090,12 +4094,16 @@ function Editor() {
     </div>
 
     <div className="stage-transport">
-      <div className="transport-bgbtns" title="预览底色：黑 / 绿幕 / 红幕">
-        {['black', 'green', 'red'].map(c => <button key={c}
+      <div className="transport-bgbtns" title="预览底色：黑 / 绿幕 / 红幕，或自定义任意颜色">
+        {PREVIEW_BG.map(([c, label, color]) => <button key={c}
           className={'transport-bgbtn' + (previewBg === c ? ' on' : '')}
-          style={{ '--bg': previewBgColors[c] }}
-          title={'预览底色：' + ({ black: '黑色', green: '绿色', red: '红色' }[c]) + '（同时作为纯色背景 MP4 的导出底色）'}
+          style={{ '--bg': color }}
+          title={'预览底色：' + label + '（同时作为纯色背景 MP4 的导出底色）'}
           onClick={() => patchSettings({ previewBg: c })} />)}
+        <label className={'transport-bgbtn transport-bgbtn-custom' + (isHexColor(previewBg) ? ' on' : '')}
+          title={'自定义预览底色（当前 ' + previewBgName(previewBg) + '）：点击选任意颜色'}>
+          <input type="color" value={previewBgColor(previewBg)} onChange={e => patchSettings({ previewBg: e.target.value })} />
+        </label>
       </div>
       <div className="transport-center">
         <div className="transport-cluster">
@@ -4226,13 +4234,23 @@ function Editor() {
                   className={previewBg === v ? 'on' : ''}
                   onClick={() => patchSettings({ previewBg: v })}>
                   <i className="bg-swatch" style={{ background: color }} />{label}</button>)}
+                <label className={'bg-custom-pick' + (isHexColor(previewBg) ? ' on' : '')}>
+                  <i className="bg-swatch" style={{ background: isHexColor(previewBg) ? previewBgColor(previewBg) : 'conic-gradient(#f0b429,#35d99a,#35c8ff,#ff6b9d,#f0b429)' }} />自定义
+                  <input type="color" value={previewBgColor(previewBg)} onChange={e => patchSettings({ previewBg: e.target.value })} />
+                </label>
+              </div>
+              <div className="bg-hex-row">
+                <span>色值</span>
+                <input className="bg-hex-input" value={bgHexDraft} maxLength={7}
+                  onChange={e => { const v = e.target.value; setBgHexDraft(v); if (isHexColor(v)) patchSettings({ previewBg: v.toLowerCase() }); }}
+                  onBlur={() => setBgHexDraft(previewBgColor(previewBg))} />
               </div>
             </div>
             <div className="canvas-modal-stats">
-              <div className="studio-stat"><span>当前底色</span><b>{PREVIEW_BG.find(([v]) => v === previewBg)?.[1] || '黑色'}</b></div>
+              <div className="studio-stat"><span>当前底色</span><b>{previewBgName(previewBg)}</b></div>
               <div className="studio-stat"><span>用途</span><b>预览 + 纯色导出</b></div>
             </div>
-            <small className="studio-hint">此处与预览窗下方那排底色按钮双向同步，改任一处另一处立即跟随。纯色背景 MP4 导出取这里的颜色。</small>
+            <small className="studio-hint">预设不够用时点「自定义」挑任意颜色，或直接输入 #RRGGBB 色值；此处与预览窗下方底色调色器双向同步，纯色背景 MP4 导出取这里的颜色。</small>
           </>}
         </div>
         <div className="canvas-modal-foot"><button className="btn primary" onClick={() => { commitSettingsDrag(); setShowCanvas(false); }}>完成</button></div>

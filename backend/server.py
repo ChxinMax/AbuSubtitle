@@ -1981,16 +1981,31 @@ format_engine.ASS_RENDERER = build_ass
 
 TRANSPARENT_MODES = ("transparent_mov",)
 
-# 纯色背景 MP4：预览底色 black/green/red -> ffmpeg color 字面量（与前端 previewBgColors 一致）
+# 纯色背景 MP4：预览底色预设键或任意 #RRGGBB -> ffmpeg color 字面量（与前端 previewBgColor 一致）
 SOLID_BG_COLORS = {"black": "black", "green": "0x00B40A", "red": "0xD32F2F"}
 
 
 def solid_bg_color(bg, project=None):
-    """解析请求的底色；未指定时回退到工程 settings.previewBg，再回退黑色。"""
-    key = (bg or "").strip().lower()
-    if key not in SOLID_BG_COLORS and project:
-        key = str((project.get("settings") or {}).get("previewBg") or "").strip().lower()
-    return SOLID_BG_COLORS.get(key, SOLID_BG_COLORS["black"])
+    """解析请求的底色；未指定时回退到工程 settings.previewBg，再回退黑色。
+
+    同时接受预设键 black/green/red 与任意 #RRGGBB 自定义色，非法值不生效。
+    """
+    def _norm(val):
+        s = str(val or "").strip()
+        if s.lower() in SOLID_BG_COLORS:
+            return SOLID_BG_COLORS[s.lower()]
+        if re.fullmatch(r"#[0-9A-Fa-f]{6}", s):
+            return "0x" + s[1:].upper()
+        return None
+
+    c = _norm(bg)
+    if c:
+        return c
+    if project:
+        c = _norm((project.get("settings") or {}).get("previewBg"))
+        if c:
+            return c
+    return SOLID_BG_COLORS["black"]
 
 
 # 导出文件名：磁盘上仍用 uuid 保证安全/不覆盖，但下载时给「项目名 字幕文件…」的可读名。
