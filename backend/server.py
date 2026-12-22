@@ -1619,6 +1619,65 @@ def _match_track_filter(s, flt):
     return False
 
 
+DEFAULT_CARD = {"enabled": False, "text": "", "duration": 3, "fontSize": 64,
+                "color": "#ffffff", "position": "center", "fade": 0.5}
+
+
+def card_duration(project):
+    """工程总时长：优先 duration，否则取字幕最大出点。与前端 card-timing.js 一致。"""
+    d = _num_or(project.get("duration"), 0)
+    if d and d > 0:
+        return d
+    end = 0.0
+    for s in (project.get("subtitles") or []):
+        try:
+            e = float(s.get("end") or 0)
+            if e > end:
+                end = e
+        except (TypeError, ValueError):
+            continue
+    return end
+
+
+def card_window(project, which):
+    """片头/片尾窗口，返回 (card, start, end, visible)。与前端 card-timing.js 对拍。"""
+    raw = project.get("intro") if which == "intro" else project.get("outro")
+    card = dict(DEFAULT_CARD)
+    if isinstance(raw, dict):
+        card.update(raw)
+    total = card_duration(project)
+    dur = max(0.1, _num_or(card.get("duration"), 3))
+    start = 0.0 if which == "intro" else max(0.0, total - dur)
+    end = min(dur, total or dur) if which == "intro" else total
+    text = str(card.get("text") or "").strip()
+    visible = bool(card.get("enabled")) and bool(text) and end > start
+    return card, start, end, visible
+
+
+def card_dialogue(project, which, pw, ph, green=False):
+    """生成片头/片尾 ASS Dialogue 行。居中多行、淡入淡出；与前端 drawCard 对齐。"""
+    card, start, end, visible = card_window(project, which)
+    if not visible:
+        return ""
+    lines = [x for x in re.split(r"\r?\n", str(card.get("text") or "")) if x.strip()]
+    if not lines:
+        return ""
+    S = min(pw, ph) / 1080.0
+    fs = int(round(max(8, _num_or(card.get("fontSize"), 64)) * S))
+    ow = int(round(_num_or((project.get("style") or {}).get("outlineWidth"), 3) * S))
+    outline = _ass_color((project.get("style") or {}).get("outline"), "000000")
+    color = "&H0044FFFF" if green else _ass_color(card.get("color"), "ffffff")
+    posmap = {"top": 2, "center": 5, "bottom": 8}
+    an = posmap.get(str(card.get("position") or "center"), 5)
+    y = {"top": 0.22, "center": 0.5, "bottom": 0.78}.get(str(card.get("position") or "center"), 0.5)
+    fade = max(0.0, _num_or(card.get("fade"), 0))
+    fad = "\\fad(%d,%d)" % (round(fade * 1000), round(fade * 1000)) if fade > 0 else ""
+    lead = "{\\an%d\\pos(%d,%d)\\fs%d\\bord%d\\3c%s\\1c%s%s}" % (
+        an, round(pw / 2), round(ph * y), fs, ow, outline, color, fad)
+    body = "\\N".join(_ass_escape(x) for x in lines)
+    return "Dialogue: 0,%s,%s,Default,,0,0,0,,%s%s\n" % (_ass_time(start), _ass_time(end), lead, body)
+
+
 def build_ass(project, green=False):
     """把工程字幕生成 ASS 文件，返回路径。green=True 时用高对比亮黄字便于抠像。"""
     st = project.get("style") or {}
@@ -1819,6 +1878,11 @@ def build_ass(project, green=False):
                         own.append(s)
             own.sort(key=lambda x: float(x.get("start") or 0))
             render_subs(own, rst)
+    # 片头/片尾卡片（仅卡拉OK模式），与字幕走同一份 ASS，保证视频烧录一致
+    # mode 归一化与前端 modeOf 一致：media/live 之外都视为 karaoke（兼容老工程的 presetId）
+    if str(project.get("mode") or "karaoke") not in ("media", "live"):
+        lines.append(card_dialogue(project, "intro", pw, ph, green=green))
+        lines.append(card_dialogue(project, "outro", pw, ph, green=green))
     path = os.path.join(TMP_DIR, uuid.uuid4().hex + ".ass")
     with open(path, "w", encoding="utf-8-sig") as f:
         f.write(head + "".join(lines))

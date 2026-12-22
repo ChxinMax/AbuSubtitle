@@ -7,6 +7,7 @@ import { LAYOUT_PRESETS, LAYOUT_CATEGORIES, LAYOUT_BY_ID, layoutToStyle } from '
 import { allRenderTracks, trackStyle, trackSubs, mainTrackExclusions, SCENE_TEMPLATES, SCENE_CATEGORIES, SCENE_BY_ID, applySceneTemplate, TRACK_ROLES, TRACK_COLORS, makeTrack, ensureDefaultTracks, AUX_TRACK_ID } from './track-model.js';
 import { normalizeFont, fontLabel, fontInstalled, isBundledFont, loadBundledFonts, configureFontMappings, DEFAULT_FONT } from './font-utils.js';
 import { karaTiming, remapSyllablesForDelay } from './karaoke-timing.js';
+import { DEFAULT_INTRO, DEFAULT_OUTRO, cardOf, cardDuration, cardWindow, cardVisibleAt } from './card-timing.js';
 import './style.css';
 import { AppCtx } from './app-context.js';
 import { fmt, formatDur, isPunched } from './helpers.js';
@@ -269,6 +270,37 @@ function drawOneTrack(ctx, W, H, S, st, subs, time, excluded, track) {
   return painted;
 }
 
+// 片头/片尾卡片：居中绘制、多行、淡入淡出。与后端 build_ass 的 card_dialogue 对齐。
+function drawCard(ctx, W, H, S, w, time) {
+  const { card, start, end } = w;
+  const lines = String(card.text || '').split(/\r?\n/).filter(x => x.trim() !== '');
+  if (!lines.length) return;
+  const fs = Math.max(8, (Number(card.fontSize) || 64) * S);
+  const fade = Math.max(0, Number(card.fade) || 0);
+  let alpha = 1;
+  if (fade > 0) {
+    alpha = Math.min(1, (time - start) / fade, (end - time) / fade);
+    alpha = Math.max(0, Math.min(1, alpha));
+  }
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.font = 'bold ' + fs + 'px ' + (DEFAULT_STYLE.fontFamily || 'sans-serif');
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  const ow = Math.max(1, (DEFAULT_STYLE.outlineWidth || 3) * S);
+  ctx.lineWidth = ow; ctx.lineJoin = 'round'; ctx.strokeStyle = DEFAULT_STYLE.outline || '#000';
+  const lh = fs * 1.25;
+  const pos = card.position || 'center';
+  const cyBase = pos === 'top' ? H * 0.22 : pos === 'bottom' ? H * 0.8 : H / 2;
+  const top = cyBase - (lines.length - 1) * lh / 2;
+  lines.forEach((ln, i) => {
+    const y = top + i * lh;
+    if (ow > 0) ctx.strokeText(ln, W / 2, y);
+    ctx.fillStyle = card.color || '#fff';
+    ctx.fillText(ln, W / 2, y);
+  });
+  ctx.restore();
+}
+
 function drawSubtitleCanvas(canvas, project, time) {
   const ctx = canvas.getContext('2d');
   const cv = canvasOf(project);
@@ -287,6 +319,13 @@ function drawSubtitleCanvas(canvas, project, time) {
       subs = trackSubs(project, tr);
     }
     drawOneTrack(ctx, W, H, S, st, subs, time, tr._main ? excluded : null, tr);
+  }
+  // 片头/片尾在字幕之上叠加（卡拉OK模式）
+  if (modeOf(project) === 'karaoke') {
+    const intro = cardVisibleAt(project, 'intro', time);
+    const outro = cardVisibleAt(project, 'outro', time);
+    if (intro) drawCard(ctx, W, H, S, intro, time);
+    if (outro) drawCard(ctx, W, H, S, outro, time);
   }
 }
 
@@ -2326,6 +2365,13 @@ function Editor() {
     setProject({ ...p, settings: { ...(p.settings || {}), canvas: next, resolution: canvasRes(next), safeArea: p.settings?.safeArea || 90 } });
     setDirty(true);
   };
+  // 片头/片尾卡片：只改工程字段，预览与导出都从同一份数据读
+  const patchCard = (which, patch) => {
+    const base = which === 'intro' ? DEFAULT_INTRO : DEFAULT_OUTRO;
+    const next = { ...base, ...(p[which] || {}), ...patch };
+    setProject({ ...p, [which]: next });
+    setDirty(true);
+  };
   const applyTemplate = (tpl) => {
     const next = { ...DEFAULT_STYLE, ...tpl.style };
     // 基础模板写入 style 时同步 fx 的字体，避免预览走 fx.fontFamily、导出走 style.fontFamily 不同步
@@ -3065,6 +3111,10 @@ function Editor() {
       <button className={leftTab === 'media' ? 'on' : ''} onClick={() => setLeftTab('media')}>素材</button>
       <button className={leftTab === 'lyrics' ? 'on' : ''} onClick={() => setLeftTab('lyrics')}>文本 <em>{subList.length}</em></button>
       <button className={leftTab === 'style' ? 'on' : ''} onClick={() => setLeftTab('style')}>样式</button>
+      {projectMode === 'karaoke' && <>
+        <button className={leftTab === 'intro' ? 'on' : ''} onClick={() => setLeftTab('intro')}>片头</button>
+        <button className={leftTab === 'outro' ? 'on' : ''} onClick={() => setLeftTab('outro')}>片尾</button>
+      </>}
     </div>
     {leftTab === 'media' && <div className="studio-media">
       <div className="studio-panel-head"><b>当前素材</b></div>
@@ -3250,6 +3300,36 @@ function Editor() {
       </div></div>
       <div className="studio-field"><span>描边宽度 <b>{style.outlineWidth}</b></span><input type="range" min="0" max="10" value={style.outlineWidth || 0} onChange={e => patchStyle({ outlineWidth: Number(e.target.value) })} /></div>
     </div>}
+    {(leftTab === 'intro' || leftTab === 'outro') && (() => {
+      const which = leftTab;
+      const card = cardOf(p, which);
+      const win = cardWindow(p, which);
+      const total = cardDuration(p);
+      return <div className="studio-inspector card-editor">
+        <div className="style-group-title">{which === 'intro' ? '片头卡片' : '片尾卡片'}</div>
+        <div className="layout-hint">{which === 'intro'
+          ? '片头出现在成片最开始，用于放歌名/演唱者等标题文字。预览画布与 ASS/视频导出一致。'
+          : '片尾出现在成片结尾，用于放致谢/署名等文字。预览画布与 ASS/视频导出一致。'}</div>
+        <label className="studio-check"><input type="checkbox" checked={!!card.enabled} onChange={e => patchCard(which, { enabled: e.target.checked })} /> 启用{which === 'intro' ? '片头' : '片尾'}</label>
+        <label className="studio-field"><span>卡片文字（支持多行，用回车换行）</span>
+          <textarea rows={3} value={card.text} placeholder={which === 'intro' ? '例如：歌名\n演唱者' : '例如：感谢观看'} onChange={e => patchCard(which, { text: e.target.value })} /></label>
+        <div className="studio-field"><span>显示时长 {Number(card.duration).toFixed(1)} 秒</span>
+          <input type="range" min="0.5" max="15" step="0.5" value={card.duration} onChange={e => patchCard(which, { duration: +e.target.value })} /></div>
+        <div className="studio-field"><span>字号 {card.fontSize} px</span>
+          <input type="range" min="24" max="160" step="2" value={card.fontSize} onChange={e => patchCard(which, { fontSize: +e.target.value })} /></div>
+        <label className="studio-field"><span>文字颜色</span>
+          <input type="color" value={card.color} onChange={e => patchCard(which, { color: e.target.value })} /></label>
+        <label className="studio-field"><span>位置</span>
+          <select value={card.position} onChange={e => patchCard(which, { position: e.target.value })}>
+            <option value="top">上方</option><option value="center">居中</option><option value="bottom">下方</option>
+          </select></label>
+        <div className="studio-field"><span>淡入淡出 {Number(card.fade).toFixed(1)} 秒</span>
+          <input type="range" min="0" max="3" step="0.1" value={card.fade} onChange={e => patchCard(which, { fade: +e.target.value })} /></div>
+        <div className="studio-stat"><span>时间窗口</span><b>{win.visible ? `${tc(win.start)} → ${tc(win.end)}` : '未启用'}</b></div>
+        {which === 'outro' && <div className="track-hint">片尾从总时长往前推 {Number(card.duration).toFixed(1)} 秒开始；当前工程总时长 {tc(total)}。</div>}
+        <button className="studio-wide" onClick={() => { setTime(win.start + 0.01); setPlaying(false); }}>定位到{which === 'intro' ? '片头' : '片尾'}预览</button>
+      </div>;
+    })()}
   </div>;
 
   // 逐字打点：当前选中的字幕行（跟随当前轨道）
