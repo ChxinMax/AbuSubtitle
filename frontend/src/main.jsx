@@ -899,13 +899,15 @@ function StudioFrame({ project, dirty, mode, onModeChange, go, health, left, rig
       ] : []),
     ] },
     { label: '工具', items: [
+      // 编辑器内即时加工，按「打轴 → 校准 → 逐词 → 质检」的加工流水线顺序
       ...(onEditAction ? [
         ['⚡ 自动打轴', 'act:autoTiming'],
+        ['时间校准（偏移 / 两点 / 多点）', 'act:timeCalib'],
         ['逐词编辑器', 'act:inspectorWord'],
-        ['工具箱', 'act:inspectorTools'],
-        ['QC 检查面板', 'act:inspectorQc'],
+        ['快速质检', 'act:inspectorQc'],
         '-',
       ] : []),
+      // 独立流程页面
       ['字幕识别', '/asr'],
       ['质检 QC', '/qc'],
       ['双语翻译', '/bilingual'],
@@ -2604,7 +2606,7 @@ function Editor() {
     if (act === 'act:importSubtitle') { subtitleImportRef.current?.click(); return true; }
     // 顶部「工具」菜单：在右侧属性区单独显示对应可编辑内容
     if (act === 'act:inspectorWord') { setInspector('mode'); return true; }
-    if (act === 'act:inspectorTools') { setInspector('tools'); return true; }
+    if (act === 'act:timeCalib') { setInspector('tools'); return true; }
     if (act === 'act:inspectorQc') { setInspector('qc'); return true; }
     if (act === 'act:shortcuts') { setShowShortcuts(true); return true; }
     if (act === 'act:autoTiming') { autoTiming(); return true; }
