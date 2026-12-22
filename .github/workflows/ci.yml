@@ -14,7 +14,7 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
-          python-version: '3.11'
+          python-version: '3.13'
 
       - name: Set up Node
         uses: actions/setup-node@v4
@@ -36,4 +36,8 @@ jobs:
         shell: pwsh
         run: |
           if (-not (Test-Path dist/index.html)) { throw 'dist/index.html missing' }
+          $html = Get-Content dist/index.html -Raw
+          foreach ($legacy in @('/js/core.js', '/js/formats.js', '/js/qc.js')) {
+            if ($html.Contains($legacy)) { throw "主入口仍加载旧版脚本: $legacy" }
+          }
           Get-ChildItem dist/assets | Select-Object Name, Length

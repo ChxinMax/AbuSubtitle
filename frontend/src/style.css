@@ -413,7 +413,9 @@ nav::-webkit-scrollbar-thumb{background:#2c3340;border-radius:3px}
 .live-actions{display:flex;gap:8px;flex-wrap:wrap}
 
 /* ---------- 桌面工作站 UI ---------- */
-.studio{height:100dvh;display:grid;grid-template-rows:44px 26px minmax(0,1fr) 188px;background:var(--studio-bg);font-family:var(--font-body);position:relative;overflow:hidden}
+/* 七区边界：①全局操作栏 48px 全宽；主体行 = 左组（②项目标题栏 38px + ③④主体）+ 右列（⑤从①下沿起独立成列，
+   与②并排、底边与③④齐平）；⑥时间轴工具条 + ⑦时间轴区横贯全宽；高/宽由 CSS 变量驱动（见 M 节可伸缩布局） */
+.studio{height:100dvh;display:grid;grid-template-rows:48px minmax(0,1fr) 6px var(--bottom-h,292px);background:var(--studio-bg);font-family:var(--font-body);position:relative;overflow:hidden}
 .studio::before{content:"";position:absolute;inset:0;pointer-events:none;z-index:0;opacity:.28;background-image:linear-gradient(rgba(255,255,255,.018) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.018) 1px,transparent 1px);background-size:28px 28px}
 .studio>*{position:relative;z-index:1}
 .studio-top{display:flex;align-items:center;gap:14px;padding:0 14px;background:linear-gradient(180deg,#11151c,#0d1016);border-bottom:1px solid var(--studio-line);font-family:var(--font-display);z-index:10;overflow:visible;position:relative}
@@ -464,10 +466,7 @@ nav::-webkit-scrollbar-thumb{background:#2c3340;border-radius:3px}
 /* 编辑菜单里的撤销/重做：禁用时置灰，可用时高亮 */
 .studio-menu-pop button:disabled{opacity:.38;cursor:default}
 .studio-menu-pop button:disabled:hover{background:transparent;color:var(--studio-muted)}
-.studio-body{display:grid;grid-template-columns:260px minmax(0,1fr) 300px;min-height:0;overflow:hidden}
 .studio-left,.studio-right{min-width:0;background:var(--studio-panel);overflow:hidden;display:flex;flex-direction:column}
-.studio-left{border-right:1px solid var(--studio-line)}
-.studio-right{border-left:1px solid var(--studio-line)}
 .studio-center{min-width:0;min-height:0;background:#090b0f;overflow:hidden;display:flex;flex-direction:column;padding:10px}
 .studio-panel{display:flex;flex-direction:column;min-height:0;height:100%;overflow:hidden}
 .studio-panel-head{height:34px;flex:0 0 34px;display:flex;align-items:center;justify-content:space-between;padding:0 12px;border-bottom:1px solid var(--studio-line);font-size:12px;color:var(--studio-text)}
@@ -648,7 +647,7 @@ nav::-webkit-scrollbar-thumb{background:#2c3340;border-radius:3px}
 .studio-session b{display:block;font:10px var(--font-mono);color:var(--studio-text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .studio-session small{font-size:9px;color:var(--studio-muted)}
 .studio-obs-url{font:9px/1.5 var(--font-mono);color:var(--studio-blue);background:#0b0e13;border:1px solid var(--studio-line);border-radius:4px;padding:8px;word-break:break-all;user-select:all}
-.studio-bottom{border-top:1px solid var(--studio-line);background:#0e1117;min-height:0}
+.studio-bottom{border-top:1px solid var(--studio-line);background:#0e1117}
 .tl{height:100%;display:flex;flex-direction:column}
 .tl-toolbar{height:34px;flex:0 0 34px;display:flex;align-items:center;gap:12px;padding:0 12px;border-bottom:1px solid var(--studio-line);font:12px var(--font-mono);color:var(--studio-text)}
 .tl-title{font-family:var(--font-display);font-size:13px;color:var(--studio-text);font-weight:700}
@@ -816,8 +815,6 @@ nav::-webkit-scrollbar-thumb{background:#2c3340;border-radius:3px}
 .studio-inspector select{width:100%;box-sizing:border-box;padding:7px 9px;background:var(--studio-panel2,#12161c);border:1px solid var(--studio-line,#2a313c);border-radius:4px;color:inherit;font-size:12px}
 
 @media(max-width:1100px){
-  .studio{grid-template-rows:44px 26px minmax(0,1fr) 150px}
-  .studio-body{grid-template-columns:210px minmax(0,1fr) 240px}
   .studio-mode-ico,.studio-mode-menu button small{display:none}
   .stage-hint{display:none}
   .live-grid{grid-template-columns:1fr}
@@ -1224,7 +1221,6 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{
 /* ---------- I. 宽屏适配：避免超大屏内容过窄 ---------- */
 @media(min-width:1900px){
   .page{max-width:1440px}
-  .studio-body{grid-template-columns:290px minmax(0,1fr) 340px}
 }
 
 
@@ -1271,17 +1267,12 @@ select option:checked,select option:hover{background:#2a3444;color:#f0b429}
 .studio-menu-pop button[data-act^="act:"]{color:var(--studio-accent,#f0b429)}
 
 /* ---------- M. 可伸缩面板布局：左/右栏宽 + 时间轴高由 CSS 变量驱动 ---------- */
-/* 覆盖基础 grid 模板（含两处媒体查询的固定值），让分隔条拖拽真正改变尺寸
-   七区边界：①全局操作栏 48px 全宽；主体行 = 左组（②项目标题栏 38px + ③④主体）+ 右列（⑤从①下沿起独立成列，
-   与②并排、底边与③④齐平）；⑥时间轴工具条 + ⑦时间轴区横贯全宽 */
-.studio{grid-template-rows:48px minmax(0,1fr) 6px var(--bottom-h,292px)}
 .studio-main{display:flex;flex-direction:row;min-height:0;min-width:0;overflow:hidden}
 .studio-work{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;overflow:hidden}
 .studio-body{display:flex;flex-direction:row;flex:1;min-height:0;min-width:0;overflow:hidden}
-.studio-left{flex:0 0 var(--left-w,613px);width:var(--left-w,613px)}
+.studio-left{flex:0 0 var(--left-w,613px);width:var(--left-w,613px);border-right:1px solid var(--studio-line)}
 .studio-center{flex:1;min-width:0}
-.studio-bottom{min-height:0}
-.studio-right{flex:0 0 var(--right-w,410px);width:var(--right-w,410px)}
+.studio-right{flex:0 0 var(--right-w,410px);width:var(--right-w,410px);border-left:1px solid var(--studio-line)}
 .studio-splitter-right{border-left-color:rgba(240,180,41,.35)}
 /* 竖直分隔条：两条，位于左栏|预览 与 预览|右栏之间 */
 .studio-splitter{position:relative;z-index:6;background:transparent;flex:0 0 auto;touch-action:none}
@@ -1301,9 +1292,6 @@ select option:checked,select option:hover{background:#2a3444;color:#f0b429}
 /* 拖拽期间锁住光标与文本选中，避免误选字幕/面板文字 */
 body.abusub-resizing-v,body.abusub-resizing-v *{cursor:col-resize!important;user-select:none!important}
 body.abusub-resizing-h,body.abusub-resizing-h *{cursor:row-resize!important;user-select:none!important}
-/* 面板随分隔条伸缩后，内部滚动区自适应 */
-.studio-left,.studio-right{min-width:0}
-.studio-bottom{min-height:0}
 
 /* ---------- N. 顶栏画布规格下拉 ---------- */
 .studio-canvas-wrap{position:relative;flex:0 0 auto}

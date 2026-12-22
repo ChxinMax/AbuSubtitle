@@ -1,9 +1,10 @@
 import React, { useState, useEffect, useCallback, useContext } from 'react';
 import { api } from './api.js';
 import { AppCtx } from './app-context.js';
-import { fmt, isPunched } from './helpers.js';
+import { fmt } from './helpers.js';
+import { secToTC } from './timecode.js';
 
-/* ============ 质检 QC（后端引擎单一真源 + window.ABS 离线降级）============ */
+/* ============ 质检 QC（后端引擎单一真源）============ */
 export function QCPage() {
   const { project, go } = useContext(AppCtx);
   const [result, setResult] = useState(null);
@@ -14,12 +15,7 @@ export function QCPage() {
   const [err, setErr] = useState('');
   const p = project;
 
-  const tc = (sec) => {
-    const QC = window.ABS?.QC;
-    if (QC?.secToTC) return QC.secToTC(sec, p?.settings?.fps || 30);
-    const s = Math.max(0, Math.floor(Number(sec) || 0));
-    return [Math.floor(s / 3600), Math.floor(s / 60) % 60, s % 60, 0].map(n => String(n).padStart(2, '0')).join(':');
-  };
+  const tc = (sec) => secToTC(sec, p?.settings?.fps || 30);
 
   const run = async () => {
     if (!p) return;
@@ -28,10 +24,7 @@ export function QCPage() {
       const r = await api.qcCheck(p, rules);
       setResult(r.result); setReport(r.report); setEngine('后端引擎');
     } catch (e) {
-      const QC = window.ABS && window.ABS.QC;
-      if (!QC) { setErr('QC 引擎不可用：' + e.message); setBusy(false); return; }
-      const r = QC.check(p, rules || undefined);
-      setResult(r); setReport(QC.reportText(r, p)); setEngine('离线降级');
+      setErr('QC 引擎不可用：' + e.message);
     } finally { setBusy(false); }
   };
   const downloadReport = () => {
@@ -60,7 +53,7 @@ export function QCPage() {
         <div className="head-actions"><button className="btn primary" onClick={run} disabled={busy}>{busy ? '检查中…' : '✓ 运行检查'}</button></div>
       </div>
       <div className="panel">
-        <p className="wdesc">按行业标准检查阅读速度（CPM/WPM）、单行字数、最短/最长时长、重叠、帧对齐、安全区与断句。规则由后端统一执行，离线降级时才使用旧引擎。</p>
+        <p className="wdesc">按行业标准检查阅读速度（CPM/WPM）、单行字数、最短/最长时长、重叠、帧对齐、安全区与断句。规则由后端统一执行。</p>
         {err && <div className="alert err">{err}</div>}
         {!result && <div className="hint-block">点击「运行检查」生成报告。</div>}
         {result && <>
@@ -348,10 +341,7 @@ export function ExportCenter() {
       .catch(() => setExportEngine('离线降级'));
   }, []);
   const p = project;
-  const legacyExporters = (window.ABS && window.ABS.Formats && window.ABS.Formats.exporters) || {};
-  const exporters = backendFormats.length
-    ? Object.fromEntries(backendFormats.map(f => [f.key, { name: f.name, ext: f.ext, mime: f.mime }]))
-    : legacyExporters;
+  const exporters = Object.fromEntries(backendFormats.map(f => [f.key, { name: f.name, ext: f.ext, mime: f.mime }]));
 
   const renderVideo = async (mode, bg) => {
     if (!p) { setVideoError('请先打开一个工程'); return; }
@@ -390,16 +380,9 @@ export function ExportCenter() {
       note = r.skipped > 0 ? `已跳过 ${r.skipped} 行未打点文本（时间为空），工程文件里仍保留。` : '';
       setExportEngine('后端引擎');
     } catch (e) {
-      // 仅当后端不可用时降级到旧引擎；OBS/离线层继续保留 window.ABS
-      const all = p.subtitles || [];
-      const punched = all.filter(isPunched);
-      const exportProject = fmt === 'project' ? p : { ...p, subtitles: punched };
-      const legacy = legacyExporters[fmt];
-      if (!legacy) { alert('导出失败：' + e.message); return; }
-      text = legacy.run(exportProject);
-      note = fmt === 'project' ? '' : (all.length - punched.length > 0
-        ? `已跳过 ${all.length - punched.length} 行未打点文本（时间为空），工程文件里仍保留。` : '');
-      setExportEngine('离线降级');
+      setExportEngine('导出失败');
+      alert('导出失败：' + e.message);
+      return;
     }
     setExportNote(note);
     const blob = new Blob([text], { type: mime });
@@ -639,6 +622,7 @@ export function DiagnosticsPage() {
   const [logFile, setLogFile] = useState('');
   const [logLoading, setLogLoading] = useState(false);
   const [cleanupBusy, setCleanupBusy] = useState(false);
+  const [cleanupMsg, setCleanupMsg] = useState('');
   const load = useCallback(async () => {
     setBusy(true);
     setErr('');
@@ -737,11 +721,15 @@ export function DiagnosticsPage() {
           </div>
           <div style={{ marginTop: 12 }}>
             <button className="btn mini" disabled={cleanupBusy} onClick={async () => {
-              setCleanupBusy(true);
-              try { await api.cleanupTmp(7); await load(); }
-              catch (e) { alert('清理失败：' + (e.message || e)); }
+              setCleanupBusy(true); setCleanupMsg('');
+              try {
+                const r = await api.cleanupTmp(7);
+                setCleanupMsg('已清理 ' + (r.removed ?? 0) + ' 个临时文件，释放 ' + ((r.bytes || 0) / 1048576).toFixed(1) + ' MB');
+                await load();
+              } catch (e) { setCleanupMsg('清理失败：' + (e.message || e)); }
               finally { setCleanupBusy(false); }
             }}>{cleanupBusy ? '清理中…' : '清理 7 天前的临时文件'}</button>
+            {cleanupMsg && <div className="hint-block" style={{ marginTop: 8 }}>{cleanupMsg}</div>}
           </div>
         </div>
         <div className="sec-title" style={{ marginTop: 24 }}>运行日志 <span className="count">按需读取 · 排障用</span></div>

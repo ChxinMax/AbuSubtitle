@@ -38,6 +38,19 @@ class TaskOpsTest(unittest.TestCase):
         self.assertEqual(server.task_get(tid)["status"], "cancelled")
         self.assertNotIn(tid, server._export_queue)
 
+    def test_cancel_recomputes_queue_labels(self):
+        ids = []
+        for i in range(3):
+            tid = server.task_create("video_export", {"projectId": "p", "mode": "burn"})
+            server.task_update(tid, status="queued", label="排队中·第 %d 位" % (i + 1))
+            server._export_queue.append(tid)
+            ids.append(tid)
+        r = server.task_cancel(ids[0])
+        self.assertTrue(r["ok"])
+        self.assertEqual(server.task_get(ids[1])["label"], "准备渲染 烧录 MP4")
+        self.assertEqual(server.task_get(ids[2])["label"], "排队中·第 2 位")
+        self.assertEqual(server._export_queue, ids[1:])
+
     def test_cancel_running_refused(self):
         tid = server.task_create("video_export", {})
         server.task_update(tid, status="running")

@@ -27,6 +27,9 @@ TESTS = [
     ("音频波形峰值", os.path.join(HERE, "parity", "test_waveform_peaks.py")),
     ("预览底色解析", os.path.join(HERE, "parity", "test_preview_bg.py")),
     ("片头片尾模板装饰图", os.path.join(HERE, "parity", "test_card_templates.py")),
+    ("SMPTE 时间码前后端对拍", os.path.join(HERE, "parity", "test_timecode.py")),
+    ("HTTP 令牌与 Host 鉴权", os.path.join(HERE, "parity", "test_http_auth.py")),
+    ("真实服务 API 冒烟", os.path.join(HERE, "parity", "test_api_smoke.py")),
 ]
 
 

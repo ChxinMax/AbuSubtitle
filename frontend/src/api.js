@@ -1,8 +1,25 @@
 // 后端 API 封装：所有工程/识别都走真后端，不再用 localStorage
 const BASE = '';
 
+// 本机令牌：写接口由后端校验 X-ABS-Token；首次写操作前自动从 /api/config 拉取并缓存。
+let authToken = '';
+let tokenPromise = null;
+export function initAuth() {
+  if (!tokenPromise) {
+    tokenPromise = req('/api/config').then(r => {
+      authToken = String(r && r.token || '');
+      return authToken;
+    }).catch(() => '');
+  }
+  return tokenPromise;
+}
+function withAuth(opts = {}) {
+  return authToken ? { ...opts, headers: { 'X-ABS-Token': authToken, ...(opts.headers || {}) } } : opts;
+}
 async function req(path, opts = {}) {
-  const res = await fetch(BASE + path, opts);
+  const method = String(opts.method || 'GET').toUpperCase();
+  if (method !== 'GET' && method !== 'HEAD' && !authToken) await initAuth();
+  const res = await fetch(BASE + path, withAuth(opts));
   if (!res.ok) {
     let msg = 'HTTP ' + res.status;
     try { const j = await res.json(); msg = j.error || msg; } catch (e) {}
@@ -100,7 +117,7 @@ export const api = {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ scope })
   }),
 
-  // 后端字幕格式 / QC 引擎（主工作站单一真源；window.ABS 仅作离线降级兜底）
+  // 后端字幕格式 / QC 引擎（主工作站单一真源）
   exportSubtitle: (project, format) => req('/api/export/subtitle', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ project, format })
@@ -163,7 +180,7 @@ export const api = {
     headers['X-ASR-Diarize'] = diarize ? '1' : '0';
     if (model) headers['X-ASR-Model'] = model;
     if (hotwords) headers['X-ASR-Hotwords'] = encodeURIComponent(hotwords);
-    const res = await fetch(BASE + '/api/asr/transcribe', { method: 'POST', headers, body: file });
+    const res = await fetch(BASE + '/api/asr/transcribe', withAuth({ method: 'POST', headers, body: file }));
     if (!res.ok) {
       let msg = '识别失败 HTTP ' + res.status;
       try { const j = await res.json(); msg = j.error || msg; } catch (e) {}
@@ -178,10 +195,10 @@ export const api = {
   // 自动打轴：歌词文本行 + 已挂载音频 -> 对齐出每行/每字时间轴
   alignLyrics: async (projectId, lines, language, model, onProgress) => {
     if (onProgress) onProgress(10, '正在提交歌词与音频…');
-    const res = await fetch(BASE + '/api/asr/align', {
+    const res = await fetch(BASE + '/api/asr/align', withAuth({
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ projectId, lines, language: language || 'auto', model: model || null })
-    });
+    }));
     if (!res.ok) {
       let msg = '自动打轴失败 HTTP ' + res.status;
       try { const j = await res.json(); msg = j.error || msg; } catch (e) {}

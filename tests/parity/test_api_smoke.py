@@ -1,0 +1,80 @@
+# -*- coding: utf-8 -*-
+"""真实服务启动冒烟：核心 GET/POST 接口、前端产物与构建隔离。"""
+import json
+import unittest
+import urllib.request
+from pathlib import Path
+
+from _srv import ROOT, get_json, post_json, start_server
+
+
+class ApiSmokeTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls._ctx = start_server()
+        cls.base = cls._ctx.__enter__()
+        _, cfg = get_json(cls.base, "/api/config")
+        cls.auth = {"X-ABS-Token": cfg["token"]}
+
+    @classmethod
+    def tearDownClass(cls):
+        cls._ctx.__exit__(None, None, None)
+
+    def test_get_endpoints(self):
+        expected = [
+            "/api/health", "/api/diagnostics", "/api/overview", "/api/formats",
+            "/api/projects", "/api/templates", "/api/backup/list", "/api/task/list",
+            "/api/storage/stats", "/api/fonts", "/api/config", "/api/logs?lines=5",
+            "/api/asr/models", "/api/live/sessions",
+        ]
+        for ep in expected:
+            with self.subTest(ep=ep):
+                st, body = get_json(self.base, ep)
+                self.assertEqual(st, 200, body)
+                self.assertTrue(body.get("ok"), body)
+
+    def test_diagnostics_checks(self):
+        st, d = get_json(self.base, "/api/diagnostics")
+        self.assertEqual(st, 200)
+        for key in ("ffmpeg", "frontend", "models", "fonts"):
+            self.assertTrue(d["checks"][key], "关键链路未就绪: " + key)
+        self.assertEqual(d["appBrand"], "AbuSubtitle")
+        self.assertEqual(d["appVersion"], "V1.0")
+        self.assertEqual(d["engines"]["subtitleFormats"], 22)
+
+    def test_subtitle_parse_export_qc(self):
+        srt = "1\n00:00:00,000 --> 00:00:02,000\n测试字幕\n"
+        st, r = post_json(self.base, "/api/format/parse",
+                          {"filename": "a.srt", "text": srt}, self.auth)
+        self.assertEqual(st, 200, r)
+        self.assertEqual(r["count"], 1)
+        self.assertEqual(r["rows"][0]["text"], "测试字幕")
+        proj = {"name": "冒烟工程", "settings": {"fps": 30, "safeArea": 90},
+                "subtitles": r["rows"]}
+        st, r = post_json(self.base, "/api/export/subtitle",
+                          {"project": proj, "format": "srt"}, self.auth)
+        self.assertEqual(st, 200, r)
+        self.assertIn("测试字幕", r["text"])
+        st, r = post_json(self.base, "/api/qc/check", {"project": proj}, self.auth)
+        self.assertEqual(st, 200, r)
+        self.assertIn("summary", r["result"])
+
+    def test_frontend_entry_no_legacy_scripts(self):
+        with urllib.request.urlopen(self.base + "/", timeout=8) as resp:
+            html = resp.read().decode("utf-8")
+        self.assertIn('id="root"', html)
+        for legacy in ("/js/core.js", "/js/formats.js", "/js/qc.js"):
+            self.assertNotIn(legacy, html, "主入口仍加载旧脚本: " + legacy)
+        dist_html = (Path(ROOT) / "dist" / "index.html").read_text(encoding="utf-8")
+        for legacy in ("/js/core.js", "/js/formats.js", "/js/qc.js"):
+            self.assertNotIn(legacy, dist_html)
+
+    def test_build_meta_injected(self):
+        with urllib.request.urlopen(self.base + "/", timeout=8) as resp:
+            html = resp.read().decode("utf-8")
+        _, health = get_json(self.base, "/api/health")
+        self.assertIn('<meta name="abs-build" content="%s">' % health["build"], html)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
