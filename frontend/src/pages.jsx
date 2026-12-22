@@ -506,33 +506,60 @@ export function ExportCenter() {
 export function TaskCenterPage() {
   const [tasks, setTasks] = useState([]);
   const [busy, setBusy] = useState(false);
+  const [errId, setErrId] = useState(null);
   const loadTasks = useCallback(() => {
     api.taskList().then(setTasks).catch(() => setTasks([]));
   }, []);
   useEffect(() => { loadTasks(); }, [loadTasks]);
   const taskAction = async (fn, id, failMsg) => {
     setBusy(true);
-    try { await fn(id); loadTasks(); }
+    try { await fn(id); if (errId === id) setErrId(null); loadTasks(); }
     catch (e) { alert(failMsg + '：' + (e.message || e)); }
+    finally { setBusy(false); }
+  };
+  const clearTasks = async (scope, label) => {
+    if (!window.confirm(label + '？仅清理任务记录，已导出的成片文件不会删除，运行中的任务不受影响。')) return;
+    setBusy(true);
+    try {
+      const r = await api.taskClear(scope);
+      setErrId(null);
+      loadTasks();
+      alert('已清理 ' + (r.deleted ?? 0) + ' 条任务记录' + (r.skipped ? '，保留 ' + r.skipped + ' 条活跃任务' : ''));
+    } catch (e) { alert('清理失败：' + (e.message || e)); }
     finally { setBusy(false); }
   };
   const statusName = {
     pending: '等待中', queued: '排队中', running: '运行中',
     done: '已完成', error: '失败', interrupted: '已中断', cancelled: '已取消',
   };
+  const isTerminal = (s) => ['done', 'error', 'interrupted', 'cancelled'].includes(s);
+  const failed = tasks.filter(t => ['error', 'interrupted', 'cancelled'].includes(t.status)).length;
   const when = (ms) => ms ? new Date(ms).toLocaleString('zh-CN', { hour12: false }) : '—';
   return (
     <div className="page wide-page">
       <div className="page-head row">
-        <div><h2>任务中心</h2><p>导出队列 · 共 {tasks.length} 条任务 · 可重试 / 取消</p></div>
-        <div className="head-actions"><button className="btn" onClick={loadTasks}>刷新任务列表</button></div>
+        <div><h2>任务中心</h2><p>导出队列 · 共 {tasks.length} 条任务{failed ? ' · ' + failed + ' 条失败/中断' : ''} · 可重试 / 取消 / 删除</p></div>
+        <div className="head-actions">
+          <button className="btn" onClick={loadTasks}>刷新任务列表</button>
+          <button className="btn" disabled={busy || !failed}
+            onClick={() => clearTasks('failed', '清理所有失败 / 中断 / 已取消的任务记录')}>清理失败任务{failed ? '（' + failed + '）' : ''}</button>
+          <button className="btn" disabled={busy || !tasks.length}
+            onClick={() => clearTasks('finished', '清空全部已结束的任务记录')}>清空历史</button>
+        </div>
       </div>
       <div className="panel">
         {tasks.length ? <div className="task-table">
           <div className="task-thead"><span>任务 ID</span><span>任务说明</span><span>进度</span><span>状态</span><span>创建时间</span><span>操作</span></div>
           {tasks.map(t => <div key={t.id} className="task-row">
             <span className="task-id">{t.id}</span>
-            <span className="task-label">{t.label || t.kind || '任务'}{t.error && <small className="task-err">{t.error}</small>}</span>
+            <span className="task-label">
+              {t.label || t.kind || '任务'}
+              {t.error && <button className={'task-err-toggle' + (errId === t.id ? ' on' : '')}
+                onClick={() => setErrId(errId === t.id ? null : t.id)}>
+                {errId === t.id ? '▾ 收起失败原因' : '▸ 查看失败原因'}
+              </button>}
+              {t.error && errId === t.id && <small className="task-err">{t.error}</small>}
+            </span>
             <span className="task-progress">{Math.round(Number(t.progress) || 0)}%</span>
             <span className={'task-status ' + t.status}>{statusName[t.status] || t.status}</span>
             <span className="task-time">{when(t.createdAt)}</span>
@@ -541,6 +568,8 @@ export function TaskCenterPage() {
                 onClick={() => taskAction(api.taskRetry, t.id, '重试失败')}>重试</button>}
               {['queued', 'pending'].includes(t.status) && <button className="btn mini" disabled={busy}
                 onClick={() => taskAction(api.taskCancel, t.id, '取消失败')}>取消</button>}
+              {isTerminal(t.status) && <button className="btn mini ghost" disabled={busy}
+                onClick={() => taskAction(api.taskDelete, t.id, '删除失败')}>删除</button>}
             </span>
           </div>)}
         </div> : <div className="hint-block">暂无渲染任务。视频成片提交后会出现在这里。</div>}

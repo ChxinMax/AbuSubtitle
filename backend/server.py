@@ -42,6 +42,8 @@ AbuSubtitle · 工业级字幕工作站 V1.0 · 本地工作站服务（零 Web 
   GET  /api/task/list           -> 任务列表（崩溃恢复后可查）
   POST /api/task/retry          -> {id} -> 重试失败/中断的导出任务
   POST /api/task/cancel         -> {id} -> 取消排队中的任务
+  POST /api/task/delete         -> {id} -> 删除单条已结束的任务记录
+  POST /api/task/clear          -> {scope} -> 批量清理历史任务（failed/done/finished）
   GET  /api/live/sessions       -> 实时直播会话列表
   GET  /api/live/session?id=    -> 实时直播会话记录（含 SRT）
   POST /api/live/session        -> 创建/重置直播会话
@@ -375,6 +377,58 @@ def task_retryable(tid):
     if t.get("status") not in ("error", "interrupted", "cancelled"):
         return False, t, "只有失败/中断/已取消的任务可以重试"
     return True, t, ""
+
+
+ACTIVE_TASK_STATUSES = ("pending", "queued", "running")
+TERMINAL_TASK_STATUSES = ("done", "error", "interrupted", "cancelled")
+
+
+def task_delete(tid):
+    """删除单条已结束的任务记录；活跃任务需先取消，避免丢失运行中的渲染状态。"""
+    t = task_get(tid)
+    if not t:
+        return False, "task not found"
+    if str(t.get("status") or "") in ACTIVE_TASK_STATUSES:
+        return False, "请先取消运行中的任务再删除"
+    p = _task_path(tid)
+    try:
+        if p and os.path.isfile(p):
+            os.remove(p)
+    except OSError as e:
+        return False, str(e)
+    return True, ""
+
+
+def task_clear(scope="finished"):
+    """批量清理历史任务记录；不触碰 pending/queued/running 的活跃任务。"""
+    scopes = {
+        "failed": ("error", "interrupted", "cancelled"),
+        "done": ("done",),
+        "finished": TERMINAL_TASK_STATUSES,
+    }
+    wanted = scopes.get(str(scope or "finished"), TERMINAL_TASK_STATUSES)
+    deleted = skipped = 0
+    if not os.path.isdir(TASKS_DIR):
+        return {"deleted": 0, "skipped": 0}
+    for fn in os.listdir(TASKS_DIR):
+        if not fn.endswith(".json"):
+            continue
+        t = task_get(fn[:-5])
+        if not t:
+            continue
+        if str(t.get("status") or "") in wanted:
+            p = _task_path(fn[:-5])
+            try:
+                if p and os.path.isfile(p):
+                    os.remove(p)
+                    deleted += 1
+                else:
+                    skipped += 1
+            except OSError:
+                skipped += 1
+        else:
+            skipped += 1
+    return {"deleted": deleted, "skipped": skipped}
 
 
 def task_summary():
@@ -3320,6 +3374,28 @@ class Handler(BaseHTTPRequestHandler):
                 self._err(400, "bad json"); return
             r = task_cancel(body.get("id") or "")
             self._json(r if r.get("ok") else dict(r, ok=False))
+            return
+
+        if path == "/api/task/delete":
+            raw = self._body()
+            try:
+                body = json.loads(raw.decode("utf-8")) if raw else {}
+            except Exception:
+                self._err(400, "bad json"); return
+            ok, why = task_delete(body.get("id") or "")
+            if not ok:
+                self._err(400, why); return
+            self._json({"ok": True, "deleted": 1})
+            return
+
+        if path == "/api/task/clear":
+            raw = self._body()
+            try:
+                body = json.loads(raw.decode("utf-8")) if raw else {}
+            except Exception:
+                body = {}
+            r = task_clear(body.get("scope") or "finished")
+            self._json(dict(r, ok=True))
             return
 
         if path == "/api/templates":

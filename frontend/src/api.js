@@ -93,6 +93,12 @@ export const api = {
   taskCancel: (id) => req('/api/task/cancel', {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id })
   }),
+  taskDelete: (id) => req('/api/task/delete', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id })
+  }),
+  taskClear: (scope = 'finished') => req('/api/task/clear', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ scope })
+  }),
 
   // 后端字幕格式 / QC 引擎（主工作站单一真源；window.ABS 仅作离线降级兜底）
   exportSubtitle: (project, format) => req('/api/export/subtitle', {
