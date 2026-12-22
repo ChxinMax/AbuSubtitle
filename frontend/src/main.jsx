@@ -688,7 +688,9 @@ function ModeTabs({ active = 'karaoke', onSelect }) {
 /* ============ 桌面工作站外壳 ============ */
 // 面板布局尺寸 clamp：非法值回退默认，合法值限制在范围内
 const clampLayout = (v, min, max, fallback) => Number.isFinite(v) ? Math.max(min, Math.min(max, v)) : fallback;
-const DEFAULT_LAYOUT = { leftW: 340, rightW: 300, bottomH: 188 };
+// 默认布局基准：三栏 + 底部时间轴的黄金比例（编辑区/预览区均衡，属性区略窄，时间轴留足高度）
+// 数值取自 1680px 宽窗口的实测渲染尺寸（左 613 / 右 410 / 底 292，中间预览自适应≈613）
+const DEFAULT_LAYOUT = { leftW: 613, rightW: 410, bottomH: 292 };
 
 function StudioFrame({ project, dirty, mode, onModeChange, go, health, left, right, bottom, children, onSave, onSaveAs, onClose, onExport, onEditAction = null, onCanvasChange = null, onRename = null, onUndo = null, canUndo = false, onRedo = null, canRedo = false }) {
   const p = project;
@@ -703,8 +705,6 @@ function StudioFrame({ project, dirty, mode, onModeChange, go, health, left, rig
       };
     } catch { return { ...DEFAULT_LAYOUT }; }
   });
-  // 基准布局：本次会话加载时的尺寸，「恢复默认窗口」回到伸缩前的状态
-  const baselineRef = useRef({ ...layout });
   const startResize = (dir, e) => {
     e.preventDefault();
     const sx = e.clientX, sy = e.clientY;
@@ -813,10 +813,13 @@ function StudioFrame({ project, dirty, mode, onModeChange, go, health, left, rig
       case 'undo': if (onUndo) onUndo(); break;
       case 'redo': if (onRedo) onRedo(); break;
       case 'close': if (onClose) onClose(); break;
-      case 'resetLayout':
-        setLayout({ ...baselineRef.current });
-        try { localStorage.setItem('abusub.layout.v1', JSON.stringify(baselineRef.current)); } catch {}
+      case 'resetLayout': {
+        // 恢复到工程默认布局（与首次打开的黄金比例一致），并同步持久化
+        const d = { ...DEFAULT_LAYOUT };
+        setLayout(d);
+        try { localStorage.setItem('abusub.layout.v1', JSON.stringify(d)); } catch {}
         break;
+      }
       default:
         // 编辑器注入的自定义动作（轨道/贴纸等），返回 true 表示已处理
         if (onEditAction && onEditAction(action)) break;
@@ -888,7 +891,7 @@ function StudioFrame({ project, dirty, mode, onModeChange, go, health, left, rig
       ...(onEditAction || onUndo ? [] : [['在编辑器中打开', '/editor']]),
     ] },
     { label: '视图', items: [
-      ['恢复默认窗口', 'resetLayout'],
+      ['恢复默认布局', 'resetLayout'],
       ...(onEditAction ? [
         '-',
         ['全屏预览', 'act:fullscreen'],
