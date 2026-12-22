@@ -430,10 +430,8 @@ nav::-webkit-scrollbar-thumb{background:#2c3340;border-radius:3px}
 .studio-menu-item:hover .studio-menu-pop,.studio-menu-item.open .studio-menu-pop{display:block}
 .studio-menu-item.open>button{background:var(--studio-panel2);color:var(--studio-accent)}
 .studio-menu-item>button:focus-visible{outline:1px solid var(--studio-accent);outline-offset:-1px}
-.studio-menu-pop button{display:block;width:100%;text-align:left;padding:8px 10px;border-radius:5px;font-size:12px;color:var(--studio-muted);padding-left:20px;position:relative;transition:background .13s,color .13s}
-.studio-menu-pop button::before{content:"";position:absolute;left:8px;top:50%;transform:translateY(-50%);width:4px;height:4px;border-radius:50%;background:#4a5464;transition:background .13s}
+.studio-menu-pop button{display:block;width:100%;text-align:left;padding:8px 10px;border-radius:5px;font-size:12px;color:var(--studio-muted);transition:background .13s,color .13s}
 .studio-menu-pop button:hover:not(:disabled){background:rgba(240,180,41,.1);color:var(--studio-accent)}
-.studio-menu-pop button:hover:not(:disabled)::before{background:var(--studio-accent);box-shadow:0 0 7px rgba(240,180,41,.6)}
 .studio-menu-pop button:disabled{opacity:.4;cursor:not-allowed}
 .studio-menu-sep{height:1px;background:linear-gradient(90deg,transparent,var(--studio-line),transparent);margin:5px 8px}
 .studio-mode-badge-wrap{position:relative}
