@@ -783,6 +783,8 @@ function StudioFrame({ project, dirty, mode, onModeChange, go, health, left, rig
         if (onEditAction && onEditAction(action)) break;
         // 工具栏类动作只在编辑器内生效，非编辑器页面点选时不要误跳路由
         if (action && action.startsWith('act:')) break;
+        // 工作区切换：编辑器内原地改工程模式，其它页面走对应入口
+        if (action && action.startsWith('mode:')) { changeMode(action.slice(5)); break; }
         if (action) go(action); // 路由路径
     }
   };
@@ -798,23 +800,19 @@ function StudioFrame({ project, dirty, mode, onModeChange, go, health, left, rig
     if (m === 'live') { go('/live'); return; }
     go('/new?mode=' + m);
   };
+  // 菜单按行业惯例分组：文件=工程生命周期；编辑=内容改动；视图=工作区呈现；
+  // 工具=作用于当前工程的加工；工作区=跨页面的场景/运维入口；帮助=排障与说明。
+  // 每个入口只出现一次，避免"字幕识别"在文件和识别里各挂一份这类重复。
   const menus = [
     { label: '文件', items: [
-      ['新建项目', 'new'],
+      ['新建草稿（空白）', 'new'],
+      ['新建项目（向导）', '/new'],
       ['打开工程库', '/projects'],
       '-',
-      ['关闭项目', 'close'],
-      '-',
-      ['保存', 'save'],
-      ['另存为（副本）', 'saveas'],
-      '-',
-      ['字幕识别', '/asr'],
+      ...(onSave ? [['保存', 'save'], ['另存为（副本）', 'saveas']] : []),
+      ...(onClose ? [['关闭项目', 'close']] : []),
       '-',
       ['导出中心', '/export'],
-      ['批量导出', '/export'],
-      '-',
-      ['数据备份与恢复', 'focus:backup'],
-      ['任务中心（队列 / 重试）', 'focus:tasks'],
       '-',
       ['返回首页', '/AbuSubtitle'],
     ] },
@@ -824,12 +822,7 @@ function StudioFrame({ project, dirty, mode, onModeChange, go, health, left, rig
         ['↷ 重做 (Ctrl+Shift+Z)', 'redo', { disabled: !canRedo }],
         '-',
       ] : []),
-      ['字幕编辑器（新建空白）', 'new'],
-      ['质检 QC', '/qc'],
-      ['双语翻译', '/bilingual'],
-      ['审阅批注', '/review'],
       ...(onEditAction ? [
-        '-',
         ['＋ 新建字幕轨', 'act:addCaptionTrack'],
         ['＋ 添加图片 / 视频轨', 'act:addImageTrack'],
         ['场景模板（对唱 / 晚会 / 竖排 / 飘动）', 'act:openSceneLib'],
@@ -837,28 +830,41 @@ function StudioFrame({ project, dirty, mode, onModeChange, go, health, left, rig
         '-',
         ['画布设置', 'act:openCanvas'],
       ] : []),
+      ...(onEditAction || onUndo ? [] : [['在编辑器中打开', '/editor']]),
     ] },
     { label: '视图', items: [
-      ['输出窗口', '/output'],
-      ['实时直播字幕', '/live'],
-      '-',
       ['恢复默认窗口', 'resetLayout'],
+      ...(onEditAction ? ['-', ['全屏预览', 'act:fullscreen']] : []),
     ] },
-    { label: '识别', items: [['字幕识别', '/asr']] },
-    ...(onEditAction ? [{
-      label: '工具',
-      items: [
-        [mode === 'media' ? '双语' : mode === 'live' ? '直播' : '逐词', 'act:inspectorWord'],
+    { label: '工具', items: [
+      ...(onEditAction ? [
+        ['⚡ 自动打轴', 'act:autoTiming'],
+        ['逐词编辑器', 'act:inspectorWord'],
         ['工具箱', 'act:inspectorTools'],
         ['QC 检查面板', 'act:inspectorQc'],
-      ],
-    }] : []),
+        '-',
+      ] : []),
+      ['字幕识别', '/asr'],
+      ['质检 QC', '/qc'],
+      ['双语翻译', '/bilingual'],
+      ['审阅批注', '/review'],
+    ] },
+    { label: '工作区', items: [
+      ['卡拉 OK 工作台', 'mode:karaoke'],
+      ['媒体制作工作台', 'mode:media'],
+      ['实时直播工作台', 'mode:live'],
+      '-',
+      ['输出窗口', '/output'],
+      '-',
+      ['任务中心（队列 / 重试）', 'focus:tasks'],
+      ['数据备份与恢复', 'focus:backup'],
+    ] },
     { label: '帮助', items: [
-      ['键盘快捷键', 'act:shortcuts'],
-      ['AbuSubtitle帮助', 'help:about'],
-      ['显示日志文件', 'help:log'],
+      ...(onEditAction ? [['键盘快捷键', 'act:shortcuts'], '-'] : []),
       ['系统诊断', 'help:diagnostics'],
+      ['显示日志文件', 'help:log'],
       ['版本', 'help:version'],
+      ['关于 AbuSubtitle', 'help:about'],
     ] },
   ];
   return (
@@ -1487,11 +1493,12 @@ function Timeline({ subtitles = [], time = 0, duration = 0, onSeek, fps = 30, li
         <span className="tl-tc">{fmt(time)} / {fmt(dur)}</span>
         <span className="tl-meta">{fps} fps{realPeaks ? ' · 波形' : ''}{zoom > 1 ? ' · ' + zoom.toFixed(1) + '×' : ''}</span>
         <span className="tl-spacer"></span>
-        {onRegion && <span className="tl-hint">V 选择 · H 手型 · C 剃刀 · T 文字 · 双击剪断</span>}
         <button className={'tl-tool' + (snap ? ' on' : '')} title="吸附：拖拽打点对齐到帧边界" onClick={() => setSnap(v => !v)}>吸附</button>
+        <span className="tl-tool-sep" aria-hidden="true"></span>
         <button className={'tl-tool' + (rowOverride == null ? ' on' : '')} title="轨道高度自动填满时间轴（拉高时间轴后字幕块与起止手柄一起变大）" onClick={() => setRowOverride(null)}>填满</button>
         <button className="tl-tool" title="放大轨道高度（手动，字幕块与起止手柄一起变大）" onClick={() => setRowH(v => Math.min(240, v + 8))}>↕＋</button>
         <button className="tl-tool" title="缩小轨道高度" onClick={() => setRowH(v => Math.max(30, v - 8))}>↕－</button>
+        <span className="tl-tool-sep" aria-hidden="true"></span>
         <button className="tl-tool" title="缩小时间轴" disabled={zoom <= 1} onClick={() => changeZoom(zoom / 1.5)}>缩小 −</button>
         <button className="tl-tool" title="放大时间轴" disabled={zoom >= 16} onClick={() => changeZoom(zoom * 1.5)}>放大 ＋</button>
         {zoom > 1 && <button className="tl-tool" title="重置为全长" onClick={() => { setZoom(1); setScrollT(0); }}>全长</button>}
@@ -2462,6 +2469,8 @@ function Editor() {
     if (act === 'act:inspectorTools') { setInspector('tools'); return true; }
     if (act === 'act:inspectorQc') { setInspector('qc'); return true; }
     if (act === 'act:shortcuts') { setShowShortcuts(true); return true; }
+    if (act === 'act:autoTiming') { autoTiming(); return true; }
+    if (act === 'act:fullscreen') { toggleStageFullscreen(); return true; }
     return false;
   };
   const saveAsTemplate = async () => {
@@ -3104,7 +3113,7 @@ function Editor() {
   const spkColor = (sp) => { const n = parseInt(String(sp || '').replace(/\D/g, ''), 10); return ['#f0b429', '#35c8ff', '#7ed957', '#ff6b9d'][(isFinite(n) ? n : 0) % 4]; };
   const left = <div className="studio-panel">
     <div className="studio-panel-head">
-      <b>文本 / 素材 / 样式</b>
+      <b>编辑工作台</b>
       {leftTab === 'lyrics' && !isProjTrack() && <button className="studio-mini" onClick={addSub}>＋ 新增</button>}
     </div>
     <div className="studio-tabs">
@@ -3337,21 +3346,25 @@ function Editor() {
     || (activeIdx >= 0 ? subList[activeIdx] : null)
     || subList[0] || null;
   const wordToolLabel = projectMode === 'media' ? '双语' : projectMode === 'live' ? '直播' : '逐词';
-  const toolViewLabel = inspector === 'mode' ? wordToolLabel : inspector === 'tools' ? '工具箱' : inspector === 'qc' ? '质检 QC' : inspector === 'sub' ? '字幕属性' : '';
+  const toolViewLabel = inspector === 'mode' ? wordToolLabel : inspector === 'tools' ? '工具箱' : inspector === 'qc' ? '质检 QC' : '';
+  // 属性视图组：字幕属性 / 轨道 / 逐词 / 工具箱 / QC 都归在「属性」tab 下，与动画、特效等并列常驻
+  const isPropView = ['sub', 'track', 'mode', 'tools', 'qc'].includes(inspector);
   // 属性面板选中的字幕行：优先 editId（时间轴点选），兜底当前时刻所在行
   const subRow = activeSubs().find(s => s.id === editId)
     || (activeIdx >= 0 ? subList[activeIdx] : null)
     || subList[0] || null;
   const right = <div className="studio-panel">
     <div className="studio-panel-head"><b>属性</b>{toolViewLabel && <span className="studio-panel-head-tag">{toolViewLabel}</span>}</div>
-    {toolViewLabel ? <div className="studio-context-bar">
-      <button onClick={() => setInspector('template')}>← 返回属性</button>
-      <b>{toolViewLabel}</b>
-    </div> : <div className="studio-tabs">
+    <div className="studio-tabs">
+      <button className={isPropView ? 'on' : ''} onClick={() => setInspector('sub')}>属性</button>
       <button className={inspector === 'anim' ? 'on' : ''} onClick={() => setInspector('anim')}>动画</button>
       <button className={inspector === 'flower' ? 'on' : ''} onClick={() => setInspector('flower')}>花字</button>
-      <button className={inspector === 'fx' ? 'on' : ''} onClick={() => setInspector('fx')}>特效库</button>
-      <button className={inspector === 'template' ? 'on' : ''} onClick={() => setInspector('template')}>模板库</button>
+      <button className={inspector === 'fx' ? 'on' : ''} onClick={() => setInspector('fx')}>特效</button>
+      <button className={inspector === 'template' ? 'on' : ''} onClick={() => setInspector('template')}>模板</button>
+    </div>
+    {toolViewLabel && <div className="studio-context-bar">
+      <button onClick={() => setInspector('sub')}>← 属性</button>
+      <b>{toolViewLabel}</b>
     </div>}
     {inspector === 'track' && <div className="studio-inspector">
       <div className="track-mgr-head">
@@ -3851,15 +3864,15 @@ function Editor() {
     </div>}
     {showShortcuts && <div className="wysiwyg-modal" onClick={() => setShowShortcuts(false)}>
       <div className="shortcuts-box" onClick={e => e.stopPropagation()}>
-        <div className="wysiwyg-head"><b>键盘快捷键 · 行业标准操作</b><button onClick={() => setShowShortcuts(false)}>✕</button></div>
+        <div className="wysiwyg-head"><b>键盘快捷键</b><button onClick={() => setShowShortcuts(false)}>✕</button></div>
         <div className="shortcuts-grid">
           {[
-            ['空格', '播放 / 暂停'], ['⚡ 自动打轴', '粘贴文本后一键对齐出每行/每字时间'],
+            ['空格', '播放 / 暂停'],
             ['S', '播放当前句（到行尾自动停，反复听）'], ['D', '播放行尾 500ms'], ['Q / E', '播放头退 / 进 0.5 秒'],
             ['← / →', '逐帧移动'], [', / .', '退 / 进一帧'], ['Shift + ← / →', '前后 1 秒'],
             ['Home / End', '跳到开头 / 结尾'], ['↑ / ↓', '选中上一行 / 下一行'],
             ['I / O', '设当前行为入点 / 出点'], ['Delete', '删除选中字幕行'],
-            ['Ctrl + Z', '撤销'], ['Ctrl + Shift + Z', '重做'], ['Ctrl + S', '保存工程'], ['?', '打开 / 关闭本面板']
+            ['Ctrl + Z', '撤销'], ['Ctrl + Shift + Z', '重做'], ['Ctrl + S', '保存工程'], ['?', '打开 / 关闭快捷键面板']
           ].map(([k, v]) => <div key={k} className="shortcut-row"><kbd>{k}</kbd><span>{v}</span></div>)}
         </div>
         <div className="shortcuts-foot">配时流程：粘贴文本 → 点「⚡ 自动打轴」自动对齐出每行/每字时间 → 在「词级时间轴」用入/出数值与 ±1 帧微调精修 · 输入框聚焦时仅 Ctrl+S 生效</div>

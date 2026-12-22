@@ -654,6 +654,7 @@ nav::-webkit-scrollbar-thumb{background:#2c3340;border-radius:3px}
 .tl-spacer{flex:1}
 .tl-tool{border:1px solid var(--studio-line);border-radius:3px;padding:3px 7px;font-size:9px;color:var(--studio-muted)}
 .tl-tool:hover{color:var(--studio-accent);border-color:var(--studio-accent)}
+.tl-tool-sep{width:1px;height:14px;flex:0 0 1px;background:var(--studio-line);margin:0 1px}
 .tl-body{flex:1;min-height:0;display:flex;flex-direction:row}
 .tl-toolrail{flex:0 0 72px;width:72px;display:grid;grid-template-columns:repeat(2,28px);justify-content:center;align-content:start;gap:4px;padding:6px 4px;border-right:1px solid var(--studio-line);background:var(--studio-panel);overflow-y:auto;overflow-x:hidden}
 .tl-toolbtn{width:28px;height:28px;display:grid;place-items:center;border:1px solid transparent;border-radius:4px;font:14px var(--font-mono);color:var(--studio-muted);cursor:pointer}
@@ -1082,7 +1083,7 @@ body{font-size:var(--fs-md);line-height:1.5}
 /* tab 统一：左栏 3 个不变，右栏 8 个改 4×2 网格，消除挤压换行感 */
 .studio-tabs{gap:3px;padding:8px 8px}
 .studio-tabs button{font-size:12px;padding:7px 11px;border-radius:5px}
-.studio-right .studio-tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
+.studio-right .studio-tabs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:3px}
 .studio-right .studio-tabs button{padding:8px 2px;text-align:center;white-space:nowrap}
 
 /* 左栏字幕列表 */
