@@ -656,14 +656,11 @@ nav::-webkit-scrollbar-thumb{background:#2c3340;border-radius:3px}
 .tl-tool.on{color:var(--studio-accent);border-color:var(--studio-accent);background:rgba(240,180,41,.14)}
 .tl-tool-sep{width:1px;height:18px;flex:0 0 1px;background:var(--studio-line);margin:0 1px}
 .tl-body{flex:1;min-height:0;display:flex;flex-direction:row}
-.tl-toolrail{flex:0 0 88px;width:88px;display:grid;grid-template-columns:repeat(2,36px);justify-content:center;align-content:start;gap:6px;padding:8px 6px;border-right:1px solid rgba(240,180,41,.45);background:var(--studio-panel);overflow-y:auto;overflow-x:hidden}
-.tl-toolbtn{width:36px;height:36px;display:grid;place-items:center;border:1px solid var(--studio-line);border-radius:6px;color:var(--studio-text);background:rgba(255,255,255,.02);cursor:pointer}
-.tl-toolbtn svg{width:22px;height:22px;display:block}
+.tl-toolrail{flex:0 0 56px;width:56px;display:grid;grid-template-columns:40px;justify-content:center;align-content:start;gap:6px;padding:8px;border-right:1px solid rgba(240,180,41,.45);background:var(--studio-panel);overflow-y:auto;overflow-x:hidden}
+.tl-toolbtn{width:40px;height:40px;display:grid;place-items:center;border:1px solid var(--studio-line);border-radius:6px;color:var(--studio-text);background:rgba(255,255,255,.02);cursor:pointer}
+.tl-toolbtn svg{width:24px;height:24px;display:block}
 .tl-toolbtn:hover{color:var(--studio-accent);border-color:var(--studio-accent);background:rgba(240,180,41,.08)}
 .tl-toolbtn.on{color:var(--studio-accent);border-color:var(--studio-accent);background:rgba(240,180,41,.18)}
-.tl-toolbtn:disabled{opacity:.55;cursor:not-allowed;color:var(--studio-text)}
-.tl-toolbtn:disabled:hover{color:var(--studio-text);border-color:var(--studio-line);background:rgba(255,255,255,.02)}
-.tl-toolrail-sep{grid-column:1/-1;width:78%;height:1px;background:var(--studio-line);margin:2px 0}
 .tl-track-area{flex:1;min-width:0;display:flex;flex-direction:column}
 /* 时间轴底部导航条：KaraStudio 风格——一条灰色细线 + 两端空心圆手柄，无箭头、无高亮填充 */
 .tl-scrollbar{height:22px;flex:0 0 22px;display:flex;align-items:center;gap:0;padding:0 12px;border-top:1px solid var(--studio-line);background:var(--studio-panel);font:10px var(--font-mono);color:var(--studio-muted)}
@@ -1905,4 +1902,3 @@ body.abusub-resizing-h,body.abusub-resizing-h *{cursor:row-resize!important;user
 .tl-toolbar{background:linear-gradient(180deg,rgba(255,255,255,.02),transparent)}
 .tl-toolbar button,.tl-toolrail button{transition:border-color .14s,color .14s,background .14s}
 .tl-toolbar button:hover,.tl-toolrail button:hover{border-color:var(--studio-accent);color:var(--studio-accent)}
-.tl-toolrail-sep{background:linear-gradient(90deg,transparent,var(--studio-line),transparent)}

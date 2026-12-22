@@ -1110,13 +1110,11 @@ function TlIcon({ kind }) {
     case 'zoom': return <svg {...common}><circle cx="10.5" cy="10.5" r="6.5" /><path d="M15.5 15.5L21 21M10.5 7.6v5.8M7.6 10.5h5.8" /></svg>;
     case 'cut': return <svg {...common}><circle cx="6.2" cy="17.8" r="2.6" /><circle cx="17.8" cy="17.8" r="2.6" /><path d="M8.1 15.9L19.6 4.4M15.9 15.9L4.4 4.4" /></svg>;
     case 'text': return <svg {...common}><path d="M4 5.5h16M12 5.5v13M8.5 18.5h7" strokeWidth="2.4" /></svg>;
-    case 'undo': return <svg {...common}><path d="M9.5 5.5L4 11l5.5 5.5M4.4 11h10.3a5 5 0 0 1 0 10h-3" /></svg>;
-    case 'redo': return <svg {...common}><path d="M14.5 5.5L20 11l-5.5 5.5M19.6 11H9.3a5 5 0 0 0 0 10h3" /></svg>;
     default: return null;
   }
 }
 
-function Timeline({ subtitles = [], time = 0, duration = 0, onSeek, fps = 30, live = false, waveform = null, onRegion = null, filmstrip = [], onAddTrack = null, tracks = [], activeTrackId = '__main__', selectedId = null, onSelectTrack = null, onClipSelect = null, onClipChange = null, onSylChange = null, onClipCut = null, onClipMove = null, onKaraDelayChange = null, karaDelayDefault = 0, onKaraHoldChange = null, karaHoldDefault = 0, tool = 'select', setTool = null, spectrum = null, meter = 0, seekDisabled = false, onUndo = null, canUndo = false, onRedo = null, canRedo = false }) {
+function Timeline({ subtitles = [], time = 0, duration = 0, onSeek, fps = 30, live = false, waveform = null, onRegion = null, filmstrip = [], onAddTrack = null, tracks = [], activeTrackId = '__main__', selectedId = null, onSelectTrack = null, onClipSelect = null, onClipChange = null, onSylChange = null, onClipCut = null, onClipMove = null, onKaraDelayChange = null, karaDelayDefault = 0, onKaraHoldChange = null, karaHoldDefault = 0, tool = 'select', setTool = null, spectrum = null, meter = 0, seekDisabled = false }) {
   const dur = Math.max(1, duration || 0);
   const [drag, setDrag] = React.useState(null);      // 拖拽选区 {a,b}
   const [clipDrag, setClipDrag] = React.useState(null); // 字幕块拖拽预览 {id,trackId,start,end}
@@ -1600,9 +1598,6 @@ function Timeline({ subtitles = [], time = 0, duration = 0, onSeek, fps = 30, li
           <button className={'tl-toolbtn' + (tool === 'zoom' ? ' on' : '')} title="缩放工具 (Z)：点击时间轴放大 / Alt+点击缩小" onClick={() => setToolSafe('zoom')}><TlIcon kind="zoom" /></button>
           <button className={'tl-toolbtn' + (tool === 'cut' ? ' on' : '')} title="剃刀工具 (C)：单击块剪断" onClick={() => setToolSafe('cut')}><TlIcon kind="cut" /></button>
           <button className={'tl-toolbtn' + (tool === 'text' ? ' on' : '')} title="文字工具 (T)：在预览画布点选/新增/编辑字幕" onClick={() => setToolSafe('text')}><TlIcon kind="text" /></button>
-          <div className="tl-toolrail-sep" aria-hidden="true"></div>
-          <button className="tl-toolbtn tl-toolbtn-history" title="撤销 (Ctrl+Z)" disabled={!onUndo || !canUndo} onClick={() => onUndo && onUndo()}><TlIcon kind="undo" /></button>
-          <button className="tl-toolbtn tl-toolbtn-history" title="重做 (Ctrl+Shift+Z)" disabled={!onRedo || !canRedo} onClick={() => onRedo && onRedo()}><TlIcon kind="redo" /></button>
         </div>
         <div className="tl-track-area" style={{ '--tl-headw': '64px' }}>
       <div className={'tl-ruler' + (tool === 'hand' ? ' pan' : tool === 'cut' ? ' cut' : tool === 'text' ? ' txt' : tool === 'zoom' ? ' zoom' : '')} onClick={seek}>
@@ -4131,8 +4126,6 @@ function Editor() {
       onKaraDelayChange={editKaraDelay} karaDelayDefault={style.karaokeDelay ?? 0}
       onKaraHoldChange={editKaraHold} karaHoldDefault={style.karaokeHold ?? 0}
       tool={tool} setTool={setTool} spectrum={spectrum} meter={meter}
-      onUndo={undo} canUndo={undoRef.current.length > 0}
-      onRedo={redo} canRedo={redoRef.current.length > 0}
       onSeek={t => { setTime(t); setPlaying(false); }} />}
     onSave={save} onSaveAs={saveAsCopy} onClose={closeProject} onExport={() => go('/export')}
     onEditAction={handleEditAction} onCanvasChange={patchCanvas} onRename={renameProject}
