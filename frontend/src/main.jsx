@@ -7,7 +7,8 @@ import { LAYOUT_PRESETS, LAYOUT_CATEGORIES, LAYOUT_BY_ID, layoutToStyle } from '
 import { allRenderTracks, trackStyle, trackSubs, mainTrackExclusions, SCENE_TEMPLATES, SCENE_CATEGORIES, SCENE_BY_ID, applySceneTemplate, TRACK_ROLES, TRACK_COLORS, makeTrack, ensureDefaultTracks, AUX_TRACK_ID } from './track-model.js';
 import { normalizeFont, fontLabel, fontInstalled, isBundledFont, loadBundledFonts, configureFontMappings, DEFAULT_FONT } from './font-utils.js';
 import { karaTiming, remapSyllablesForDelay } from './karaoke-timing.js';
-import { DEFAULT_INTRO, DEFAULT_OUTRO, cardOf, cardDuration, cardWindow, cardVisibleAt } from './card-timing.js';
+import { DEFAULT_INTRO, DEFAULT_OUTRO, cardOf, cardDuration, cardWindow, cardVisibleAt,
+  CARD_CATEGORIES, CARD_TEMPLATES, CARD_TEMPLATES_BY_WHICH, applyCardTemplate } from './card-timing.js';
 import './style.css';
 import { AppCtx } from './app-context.js';
 import { fmt, formatDur, isPunched } from './helpers.js';
@@ -283,10 +284,24 @@ function drawOneTrack(ctx, W, H, S, st, subs, time, excluded, track) {
 
 // 片头/片尾卡片：主/副标题分层、字体字形、对齐、描边阴影、入场动画、背景遮罩。
 // 与后端 build_ass 的 card_dialogue 对齐（同一份 card 字段）。
-function drawCard(ctx, W, H, S, w, time) {
+// 卡片装饰图缓存：同一 mediaId 只加载一次，加载完成后回调触发预览重绘
+const CARD_IMG_CACHE = new Map();
+function cardImageOf(mid, onReady) {
+  if (!mid) return null;
+  const hit = CARD_IMG_CACHE.get(mid);
+  if (hit) return hit.complete && hit.naturalWidth ? hit : null;
+  const img = new Image();
+  CARD_IMG_CACHE.set(mid, img);
+  img.onload = () => { if (onReady) onReady(); };
+  img.onerror = () => { CARD_IMG_CACHE.delete(mid); };
+  img.src = '/api/media/download?id=' + encodeURIComponent(mid);
+  return null;
+}
+
+function drawCard(ctx, W, H, S, w, time, onImgReady) {
   const { card, start, end } = w;
   const lines = String(card.text || '').split(/\r?\n/).filter(x => x.trim() !== '');
-  if (!lines.length) return;
+  if (!lines.length && !card.image) return;
   const sublines = String(card.subtitle || '').split(/\r?\n/).filter(x => x.trim() !== '');
   const fs = Math.max(8, (Number(card.fontSize) || 64) * S);
   const sfs = Math.max(8, (Number(card.subFontSize) || 34) * S);
@@ -334,6 +349,20 @@ function drawCard(ctx, W, H, S, w, time) {
     ctx.save(); ctx.globalAlpha = alpha * Math.max(0, Math.min(1, Number(card.bgOpacity) || 0));
     ctx.fillStyle = card.bgColor; ctx.fillRect(0, 0, W, H); ctx.restore();
   }
+  // 装饰图片：铺在遮罩之上、文字之下，与文字共用同一淡入淡出透明度
+  if (card.image) {
+    const img = cardImageOf(card.image, onImgReady);
+    if (img) {
+      const iw = Math.max(0, Number(card.imageW ?? 1)) * W;
+      const ih = Math.max(0, Number(card.imageH ?? 1)) * H;
+      const ix = Number(card.imageX ?? 0.5) * W - iw / 2;
+      const iy = Number(card.imageY ?? 0.5) * H - ih / 2;
+      ctx.save();
+      ctx.globalAlpha = alpha * Math.max(0, Math.min(1, Number(card.imageOpacity ?? 0.9)));
+      ctx.drawImage(img, ix, iy, iw, ih);
+      ctx.restore();
+    }
+  }
   // 缩放围绕锚点
   if (scale !== 1) { ctx.translate(cx, cy); ctx.scale(scale, scale); ctx.translate(-cx, -cy); }
   const lh = fs * 1.25;
@@ -346,7 +375,7 @@ function drawCard(ctx, W, H, S, w, time) {
   ctx.restore();
 }
 
-function drawSubtitleCanvas(canvas, project, time) {
+function drawSubtitleCanvas(canvas, project, time, onImgReady) {
   const ctx = canvas.getContext('2d');
   const cv = canvasOf(project);
   const W = canvas.width = cv.w, H = canvas.height = cv.h;
@@ -369,8 +398,8 @@ function drawSubtitleCanvas(canvas, project, time) {
   if (modeOf(project) === 'karaoke') {
     const intro = cardVisibleAt(project, 'intro', time);
     const outro = cardVisibleAt(project, 'outro', time);
-    if (intro) drawCard(ctx, W, H, S, intro, time);
-    if (outro) drawCard(ctx, W, H, S, outro, time);
+    if (intro) drawCard(ctx, W, H, S, intro, time, onImgReady);
+    if (outro) drawCard(ctx, W, H, S, outro, time, onImgReady);
   }
 }
 
@@ -629,6 +658,56 @@ function SceneLibrary({ activeId, onApply }) {
       </button>)}
       {!list.length && <div className="fx-empty">没有匹配的场景</div>}
     </div>
+  </div>;
+}
+
+function CardThumb({ tpl }) {
+  const ref = useRef(null);
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    const c = ref.current; if (!c) return;
+    c.width = 320; c.height = 180;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#000000'; ctx.fillRect(0, 0, c.width, c.height);
+    const card = { ...tpl.card, text: tpl.sampleText || '', subtitle: tpl.sampleSubtitle || '' };
+    const dur = Number(card.duration) || 3;
+    drawCard(ctx, c.width, c.height, c.height / 1080,
+      { card, start: 0, end: dur }, dur / 2, () => setTick(t => t + 1));
+  }, [tpl, tick]);
+  return <canvas ref={ref} className="fx-thumb-canvas" />;
+}
+
+function CardTemplateLibrary({ which, builtins, customs, activeId, replaceText, onReplaceText, onApply, onSave }) {
+  const [cat, setCat] = useState('all');
+  const [q, setQ] = useState('');
+  const list = [...builtins, ...customs].filter(t =>
+    (cat === 'all' || t.cat === cat) &&
+    (!q || t.name.includes(q) || t.desc.includes(q))
+  );
+  const label = which === 'intro' ? '片头' : '片尾';
+  return <div className="layout-lib card-tpl-lib">
+    <div className="layout-hint">{list.length} 套{label}模板 · 点缩略图一键套用外观与时长，默认保留已填文字</div>
+    <div className="card-tpl-bar">
+      <div className="fx-cats">
+        {CARD_CATEGORIES.map(c => <button key={c.id} className={cat === c.id ? 'on' : ''} onClick={() => setCat(c.id)}>{c.name}</button>)}
+      </div>
+      <input className="fx-search" placeholder="搜索…" value={q} onChange={e => setQ(e.target.value)} />
+    </div>
+    <div className="layout-grid">
+      {list.map(t => <button key={t.id} className={'layout-card' + (activeId === t.id ? ' on' : '')}
+        onClick={() => onApply(t, replaceText)} title={t.desc}>
+        <div className="layout-thumb">
+          <CardThumb tpl={t} />
+          {t._custom && <span className="fx-vip" title="我的模板">◆</span>}
+          {activeId === t.id && <span className="fx-active" title="当前使用">✓</span>}
+          <span className="fx-apply" title="套用此模板">套用</span>
+        </div>
+        <div className="fx-card-meta"><b>{t.name}</b><small>{t.desc}</small></div>
+      </button>)}
+      {!list.length && <div className="fx-empty">没有匹配的{label}模板</div>}
+    </div>
+    <label className="studio-check card-tpl-replace"><input type="checkbox" checked={replaceText} onChange={e => onReplaceText(e.target.checked)} /> 套用时同时填入示例文字</label>
+    {onSave && <button className="fx-save" onClick={onSave}>＋ 把当前{label}保存到我的模板</button>}
   </div>;
 }
 
@@ -2057,6 +2136,8 @@ function Editor() {
   const { project, go, saveCurrent, setProject, isDraft, discardDraft, health, customTemplates, saveTemplate } = useContext(AppCtx);
   const [notice, setNotice] = useState('');         // 居中提示框（替代原生 alert）
   const noticeAlert = (msg) => setNotice(String(msg));
+  const [cardImgTick, setCardImgTick] = useState(0); // 片头/片尾装饰图异步加载完成后触发预览重绘
+  const [replaceCardText, setReplaceCardText] = useState(false); // 套用片头/片尾模板时是否填入示例文字
   const [time, setTime] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [editId, setEditId] = useState(null);      // 正在编辑的字幕行 id
@@ -2458,8 +2539,8 @@ function Editor() {
 
   useEffect(() => {
     const c = canvasRef.current; if (!c || !p) return;
-    drawSubtitleCanvas(c, p, time);
-  }, [time, p, fontsReady]);
+    drawSubtitleCanvas(c, p, time, () => setCardImgTick(t => t + 1));
+  }, [time, p, fontsReady, cardImgTick]);
 
   // 从 QC 跳转定位
   useEffect(() => {
@@ -3692,30 +3773,56 @@ function Editor() {
     </div>}
     {(leftTab === 'intro' || leftTab === 'outro') && (() => {
       const which = leftTab;
+      const label = which === 'intro' ? '片头' : '片尾';
       const card = cardOf(p, which);
       const win = cardWindow(p, which);
       const total = cardDuration(p);
+      const builtins = CARD_TEMPLATES_BY_WHICH[which];
+      const customs = customTemplates.filter(t => t.type === 'card' && t.which === which)
+        .map(t => ({ ...t, cat: t.card?.image ? 'image' : 'text', _custom: true }));
+      const sameTpl = (t) => Object.keys(t.card).every(k =>
+        k === 'enabled' || k === 'text' || k === 'subtitle' ||
+        String(card[k] ?? '') === String(t.card[k] ?? ''));
+      const activeTpl = [...builtins, ...customs].find(sameTpl);
+      const applyTpl = (tpl, replaceText) => {
+        const next = applyCardTemplate(p, which, tpl, replaceText);
+        setProject(next);
+        setDirty(true);
+        const nw = cardWindow(next, which);
+        if (nw.visible) { setTime((nw.start + nw.end) / 2); setPlaying(false); }
+      };
+      const saveCurrentAsTpl = async () => {
+        const name = window.prompt(`给当前${label}起个模板名：`, (p.name || '我的工程') + ' · ' + label);
+        if (!name) return;
+        try {
+          await saveTemplate({
+            id: 'card-' + Math.random().toString(36).slice(2, 10),
+            type: 'card', which, name: name.slice(0, 40),
+            desc: '我的' + label + '模板', cat: card.image ? 'image' : 'text',
+            sampleText: card.text || '', sampleSubtitle: card.subtitle || '',
+            card: { ...card },
+          });
+          noticeAlert('已保存到系统模板库');
+        } catch (e) { noticeAlert('保存模板失败：' + e.message); }
+      };
       return <div className="studio-inspector card-editor">
-        <div className="style-group-title">{which === 'intro' ? '片头卡片' : '片尾卡片'}</div>
-        <div className="layout-hint">{which === 'intro'
-          ? '片头出现在成片最开始，用于放歌名/演唱者等标题文字。勾选启用后⑦时间轴自动出现「片头片尾」轨，预览画布与 ASS/视频导出一致。'
-          : '片尾出现在成片结尾，用于放致谢/署名等文字。勾选启用后⑦时间轴自动出现「片头片尾」轨，预览画布与 ASS/视频导出一致。'}</div>
-        <label className="studio-check"><input type="checkbox" checked={!!card.enabled} onChange={e => patchCard(which, { enabled: e.target.checked })} /> 启用{which === 'intro' ? '片头' : '片尾'}</label>
+        <div className="style-group-title">{label}模板库</div>
+        <CardTemplateLibrary key={which} which={which} builtins={builtins} customs={customs}
+          activeId={activeTpl?.id || null} replaceText={replaceCardText} onReplaceText={setReplaceCardText}
+          onApply={applyTpl} onSave={saveCurrentAsTpl} />
 
-        <div className="style-group-title">文字内容</div>
+        <div className="style-group-title">当前{label} · 文字与时间</div>
+        <label className="studio-check"><input type="checkbox" checked={!!card.enabled} onChange={e => patchCard(which, { enabled: e.target.checked })} /> 启用{label}</label>
         <label className="studio-field"><span>主文字（支持多行，用回车换行）</span>
           <textarea rows={2} value={card.text} placeholder={which === 'intro' ? '例如：歌名' : '例如：感谢观看'} onChange={e => patchCard(which, { text: e.target.value })} /></label>
         <label className="studio-field"><span>副标题（歌名/演唱者分层，可留空）</span>
           <textarea rows={2} value={card.subtitle || ''} placeholder="例如：演唱者 · 专辑" onChange={e => patchCard(which, { subtitle: e.target.value })} /></label>
         <div className="studio-field"><span>显示时长 {Number(card.duration).toFixed(1)} 秒</span>
           <input type="range" min="0.5" max="15" step="0.5" value={card.duration} onChange={e => patchCard(which, { duration: +e.target.value })} /></div>
-
-        <button className="studio-wide" onClick={() => { setStyleScope(which); setLeftTab('style'); }}>编辑{which === 'intro' ? '片头' : '片尾'}外观 →</button>
-
-        <div className="style-group-title">时间窗口</div>
+        <button className="studio-wide" onClick={() => { setStyleScope(which); setLeftTab('style'); }}>编辑{label}外观 →</button>
         <div className="studio-stat"><span>时间窗口</span><b>{win.visible ? `${tc(win.start)} → ${tc(win.end)}` : '未启用'}</b></div>
         {which === 'outro' && <div className="track-hint">片尾从总时长往前推 {Number(card.duration).toFixed(1)} 秒开始；当前工程总时长 {tc(total)}。</div>}
-        <button className="studio-wide" onClick={() => { setTime((win.start + win.end) / 2); setPlaying(false); }}>定位到{which === 'intro' ? '片头' : '片尾'}预览</button>
+        <button className="studio-wide" onClick={() => { setTime((win.start + win.end) / 2); setPlaying(false); }}>定位到{label}预览</button>
       </div>;
     })()}
   </div>;

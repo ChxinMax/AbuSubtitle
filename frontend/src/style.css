@@ -961,6 +961,16 @@ nav::-webkit-scrollbar-thumb{background:#2c3340;border-radius:3px}
 .layout-card.on{border-color:#35c8ff;box-shadow:0 0 0 1px #35c8ff inset}
 .layout-thumb{position:relative;width:100%;aspect-ratio:24/10;background:radial-gradient(circle at 50% 40%,#1b2029,#080a0e);display:grid;place-items:center;overflow:hidden}
 .layout-thumb-canvas{width:100%;height:100%;display:block;object-fit:contain}
+/* 片头/片尾模板库：缩略图按画布 16:9 展示，避免黑边 */
+.card-tpl-lib .layout-thumb{aspect-ratio:16/9;background:#000}
+.card-tpl-lib .layout-hint{margin-bottom:5px;font-size:10px}
+.card-tpl-bar{display:flex;align-items:center;gap:6px;margin-bottom:6px}
+.card-tpl-bar .fx-cats{flex:1;margin-bottom:0}
+.card-tpl-bar .fx-cats button{padding:4px 0;font-size:10px}
+.card-tpl-bar .fx-search{width:96px;padding:4px 6px;font-size:10px}
+.card-tpl-lib .layout-grid{margin-top:0;max-height:none;gap:6px}
+.card-tpl-lib .fx-card-meta{padding:4px 6px}
+.card-tpl-replace{display:inline-flex;align-items:center;margin:8px 0 0;font-size:11px;color:var(--studio-muted)}
 
 /* ---------- 多轨 / 场景模板 ---------- */
 .track-list{display:flex;flex-direction:column;gap:4px;margin:8px 0;max-height:180px;overflow-y:auto}

@@ -26,6 +26,7 @@ TESTS = [
     ("片头片尾卡片", os.path.join(HERE, "parity", "test_card_timing.py")),
     ("音频波形峰值", os.path.join(HERE, "parity", "test_waveform_peaks.py")),
     ("预览底色解析", os.path.join(HERE, "parity", "test_preview_bg.py")),
+    ("片头片尾模板装饰图", os.path.join(HERE, "parity", "test_card_templates.py")),
 ]
 
 

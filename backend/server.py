@@ -186,6 +186,18 @@ def is_bundled_font(name):
     return any(k.lower() == n for k in BUNDLED_FONTS)
 for d in (PROJECTS_DIR, MEDIA_DIR, TMP_DIR, EXPORT_DIR, VERSIONS_DIR, TASKS_DIR, LIVE_DIR, TEMPLATES_DIR, LOG_DIR, BACKUP_DIR):
     os.makedirs(d, exist_ok=True)
+# 片头/片尾模板内置装饰图随源码入库，启动时同步到运行期媒体目录（缺失才复制，不覆盖用户文件）
+BUILTIN_ART_DIR = os.path.join(ROOT, "assets", "builtin-art")
+if os.path.isdir(BUILTIN_ART_DIR):
+    for _art in os.listdir(BUILTIN_ART_DIR):
+        if _art.startswith("__art_") and _art.endswith(".png"):
+            _dst = os.path.join(MEDIA_DIR, _art)
+            if not os.path.isfile(_dst):
+                try:
+                    import shutil as _shutil
+                    _shutil.copyfile(os.path.join(BUILTIN_ART_DIR, _art), _dst)
+                except Exception:
+                    pass
 TEMPLATES_FILE = os.path.join(TEMPLATES_DIR, "library.json")
 
 
@@ -2084,8 +2096,9 @@ def render_video_core(project, mode, on_progress=None, bg=None):
                 raise RuntimeError("ffmpeg 渲染失败：" + r.stderr.decode("utf-8", "ignore")[-400:])
             if on_progress: on_progress(100, "完成")
             return _res()
-        # 贴纸（烧录）：全部带 enable 时间窗；无贴纸走原 -vf 路径，零回归
-        sticker_chain, sticker_inputs = _build_sticker_chain(project, pw, ph, 0, for_frame=False)
+        # 图片链（烧录）：under=片头/片尾装饰图，over=普通贴纸；全部带 enable 时间窗
+        under_chain, over_chain, sticker_inputs = _build_sticker_chain(project, pw, ph, 0, for_frame=False)
+        sticker_chain = under_chain or over_chain
         vcodec = ["-c:v", "libx264", "-preset", "veryfast", "-crf", "18" if mode == "green" else "20",
                   "-pix_fmt", "yuv420p", "-movflags", "+faststart"]
         if mode == "solid":
@@ -2100,7 +2113,8 @@ def render_video_core(project, mode, on_progress=None, bg=None):
             if src:
                 cmd += ["-i", src]
             if sticker_chain:
-                fc = "[0:v]" + solid_vf + "[base];" + sticker_chain
+                fc = _compose_filter("[0:v]" + ("null," if under_chain else ""),
+                                     under_chain, over_chain, solid_vf)
                 cmd += sticker_inputs + ["-filter_complex", fc, "-map", "[base]"]
                 if src:
                     cmd += ["-map", "1:a?", "-shortest", "-c:a", "aac"]
@@ -2111,7 +2125,8 @@ def render_video_core(project, mode, on_progress=None, bg=None):
                     cmd += ["-map", "1:a?", "-shortest", "-c:a", "aac"]
             cmd += solid_vcodec + [out]
         elif sticker_chain:
-            fc = "[0:v]" + vf + "[base];" + sticker_chain
+            fc = _compose_filter("[0:v]" + fit, under_chain, over_chain,
+                                 "ass=" + ass_arg + ass_font_opt())
             if mode == "green":
                 cmd = [ff, "-y", "-f", "lavfi", "-i", color_src, "-t", str(dur)] + sticker_inputs + [
                     "-filter_complex", fc, "-map", "[base]"] + vcodec + [out]
@@ -2140,10 +2155,33 @@ def render_video_core(project, mode, on_progress=None, bg=None):
             except Exception: pass
 
 
-def _sticker_inputs(project):
-    """返回贴纸图片输入参数列表 [(input_index, path)]，仅保留存在的图片素材。"""
+def _card_art_items(project):
+    """片头/片尾模板装饰图 -> 贴纸项，绑定到卡片真实时间窗，走 under 层（在文字之下）。"""
+    if str(project.get("mode") or "karaoke") in ("media", "live"):
+        return []
     out = []
-    for stk in (project.get("stickers") or []):
+    for which in ("intro", "outro"):
+        card, start, end, visible = card_window(project, which)
+        mid = str(card.get("image") or "")
+        if not mid or not visible:
+            continue
+        out.append({
+            "_layer": "under",
+            "mediaId": mid,
+            "start": start, "end": end,
+            "x": _num_or(card.get("imageX"), 0.5),
+            "y": _num_or(card.get("imageY"), 0.5),
+            "w": _num_or(card.get("imageW"), 1) or 1,
+            "h": _num_or(card.get("imageH"), 1) or 1,
+            "opacity": _num_or(card.get("imageOpacity"), 0.9),
+        })
+    return out
+
+
+def _sticker_inputs(project):
+    """返回图片输入项 [(stk, path)]，含普通贴纸（over 层）与片头/片尾装饰图（under 层）。"""
+    out = []
+    for stk in list(project.get("stickers") or []) + _card_art_items(project):
         if not isinstance(stk, dict) or stk.get("enabled") is False:
             continue
         mid = str(stk.get("mediaId") or "")
@@ -2161,7 +2199,7 @@ def _sticker_visible(stk, t):
     return start <= t <= (end if end > 0 else 1e9)
 
 
-def _sticker_filter(stk, inp_idx, pw, ph, enable):
+def _sticker_filter(stk, inp_idx, pw, ph, enable, in_label="base", out_label="base"):
     """构造单个贴纸的 scale + overlay 滤镜串。inp_idx 为输入流编号，enable 为可见条件串。"""
     x = float(stk.get("x", 0.5)); y = float(stk.get("y", 0.5))
     w = float(stk.get("w", 0.2) or 0.2); h = float(stk.get("h", 0) or 0)
@@ -2172,28 +2210,45 @@ def _sticker_filter(stk, inp_idx, pw, ph, enable):
     px = int(round(x * pw - fw / 2)); py = int(round(y * ph - fh / 2))
     px = max(0, min(pw - fw, px)); py = max(0, min(ph - fh, py))
     op = float(stk.get("opacity", 1))
-    alpha = "" if op >= 0.999 else ",format=rgba,colorchannelmixer=aa=%.3f" % op
+    alpha = "" if op >= 0.999 else ",format=rgba,colorchannelmixer=rr=1:gg=1:bb=1:aa=%.3f" % op
     # overlay 的 x/y 用偶数（yuv420p 要求）
     px -= px % 2; py -= py % 2
-    return "[%d:v]%s%s[o%d];[base][o%d]overlay=%d:%d%s[base]" % (
-        inp_idx, scale, alpha, inp_idx, inp_idx, px, py, (":" + enable) if enable else "")
+    return "[%d:v]%s%s[o%d];[%s][o%d]overlay=%d:%d%s[%s]" % (
+        inp_idx, scale, alpha, inp_idx, in_label, inp_idx, px, py,
+        (":" + enable) if enable else "", out_label)
 
 
-def _build_sticker_chain(project, pw, ph, base_in=0, t=None, for_frame=False):
-    """返回 (滤镜前缀串, 输入参数列表)。base_in 为主输入编号。
-    单帧预览(for_frame=True)：只叠加时间 t 可见的贴纸、无 enable；烧录：全部贴纸带 enable。"""
+def _build_sticker_chain(project, pw, ph, base_in=0, t=None, for_frame=False, under_base="vfit"):
+    """返回 (under_chain, over_chain, 输入参数列表)。base_in 为主输入编号。
+    under 层（片头/片尾装饰图）在 ASS 文字之前叠加，over 层（普通贴纸）在文字之后。
+    单帧预览(for_frame=True)：只叠加时间 t 可见的项、无 enable；烧录：全部带 enable。"""
     inputs = []   # ['-loop','1','-i',path, ...] 片段
     idx = base_in + 1
-    chain = ""
+    under, over = "", ""
     for stk, path in _sticker_inputs(project):
         if for_frame and not _sticker_visible(stk, t or 0):
             continue
         enable = "" if for_frame else "enable='between(t,%g,%g)'" % (
             float(stk.get("start") or 0), float(stk.get("end") or 1e9))
-        chain += _sticker_filter(stk, idx, pw, ph, enable)
+        flt = _sticker_filter(stk, idx, pw, ph, enable,
+                              under_base if stk.get("_layer") == "under" else "base", "base")
+        if stk.get("_layer") == "under":
+            under += flt
+        else:
+            over += flt
         inputs += ["-loop", "1", "-i", path]
         idx += 1
-    return chain, inputs
+    return under, over, inputs
+
+
+def _compose_filter(base_pre, under_chain, over_chain, ass_vf):
+    """拼接滤镜图：under（片头/片尾装饰图）在 ASS 文字前，over（普通贴纸）在文字后。
+    base_pre 无 under 时保留原 fit 尾逗号；有 under 时由调用方去掉尾逗号接 [vfit]。"""
+    if under_chain:
+        fc = base_pre.rstrip(",") + "[vfit];" + under_chain + ";[base]" + ass_vf + "[base]"
+    else:
+        fc = base_pre + ass_vf + "[base]"
+    return fc + (";" + over_chain if over_chain else "")
 
 
 def render_preview_frame(project, t, with_video=False):
@@ -2214,9 +2269,11 @@ def render_preview_frame(project, t, with_video=False):
         src = os.path.join(MEDIA_DIR, media_id) if media_id and os.path.isfile(os.path.join(MEDIA_DIR, media_id)) else ""
         seek = "%.3f" % max(0.0, float(t or 0))
         # 贴纸：单帧只叠加该时刻可见的；用 filter_complex 把它们 scale+overlay 到字幕帧上
-        sticker_chain, sticker_inputs = _build_sticker_chain(project, pw, ph, 0, t=float(t or 0), for_frame=True)
+        under_chain, over_chain, sticker_inputs = _build_sticker_chain(project, pw, ph, 0, t=float(t or 0), for_frame=True)
+        sticker_chain = under_chain or over_chain
         if sticker_chain:
-            fc = "[0:v]" + fit + "ass=" + ass_arg + ass_font_opt() + "[base];" + sticker_chain
+            fc = _compose_filter("[0:v]" + fit, under_chain, over_chain,
+                                 "ass=" + ass_arg + ass_font_opt())
             if with_video and src:
                 cmd = [ff, "-y", "-ss", seek, "-i", src] + sticker_inputs + [
                     "-filter_complex", fc, "-map", "[base]", "-frames:v", "1", out]
