@@ -1606,8 +1606,13 @@ function Timeline({ subtitles = [], time = 0, duration = 0, onSeek, fps = 30, li
         </div>
         <div className="tl-track-area" style={{ '--tl-headw': '64px' }}>
       <div className={'tl-ruler' + (tool === 'hand' ? ' pan' : tool === 'cut' ? ' cut' : tool === 'text' ? ' txt' : tool === 'zoom' ? ' zoom' : '')} onClick={seek}>
+        <div className="tl-ruler-ticks" aria-hidden="true">
+          {Array.from({ length: 121 }, (_, i) => <i key={i}
+            className={i % 10 === 0 ? 'major' : i % 5 === 0 ? 'mid' : 'minor'}
+            style={{ left: (i / 120 * 100) + '%' }} />)}
+        </div>
         {ticks.map((t, i) => <span key={i} className={i === 0 ? 'ruler-first' : i === 12 ? 'ruler-last' : ''}
-          style={{ left: i === 0 ? 'calc(var(--tl-headw) + 4px)' : i === 12 ? 'calc(100% - 4px)' : 'calc(var(--tl-headw) + (100% - var(--tl-headw)) * ' + (i / 12) + ')' }}>{fmt(t)}</span>)}
+          style={{ left: i === 0 ? 'var(--tl-headw)' : i === 12 ? '100%' : 'calc(var(--tl-headw) + (100% - var(--tl-headw)) * ' + (i / 12) + ')' }}>{fmt(t)}</span>)}
       </div>
       <div className={'tl-lanes' + (tracks.length ? ' has-extra' : '') + (tool === 'hand' ? ' pan' : tool === 'zoom' ? ' zoom' : '')} ref={laneRef} onMouseDown={onDown}>
         {filmstrip.length > 0 && <div className="tl-filmstrip">

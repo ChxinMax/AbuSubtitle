@@ -695,8 +695,13 @@ nav::-webkit-scrollbar-thumb{background:#2c3340;border-radius:3px}
 .tl-ruler.pan,.tl-lanes.pan{cursor:grab}.tl-lanes.pan:active{cursor:grabbing}
 .tl-ruler.cut{cursor:crosshair}.tl-ruler.txt{cursor:text}
 .tl-ruler.zoom,.tl-lanes.zoom{cursor:zoom-in}
-.tl-ruler{height:28px;flex:0 0 28px;position:relative;border-bottom:1px solid var(--studio-line);cursor:pointer;overflow:hidden}
-.tl-ruler span{position:absolute;top:6px;font:600 13px var(--font-mono);color:#c3cede;letter-spacing:.3px;transform:translateX(-50%)}
+.tl-ruler{height:28px;flex:0 0 28px;position:relative;border-bottom:1px solid var(--studio-line);cursor:pointer;overflow:hidden;background:#0b0e13}
+.tl-ruler-ticks{position:absolute;left:var(--tl-headw);right:0;bottom:0;height:11px;pointer-events:none}
+.tl-ruler-ticks i{position:absolute;bottom:0;width:1px;background:#5d6b80}
+.tl-ruler-ticks i.minor{height:4px}
+.tl-ruler-ticks i.mid{height:7px;background:#8091a8}
+.tl-ruler-ticks i.major{height:11px;background:#b6c4d8}
+.tl-ruler span{position:absolute;top:3px;font:600 12px var(--font-mono);color:#c3cede;letter-spacing:.3px;transform:translateX(-50%)}
 .tl-ruler span.ruler-first{transform:none}
 .tl-ruler span.ruler-last{transform:translateX(-100%)}
 .tl-lanes{flex:1;min-height:0;position:relative;cursor:pointer;overflow:hidden}
@@ -1163,7 +1168,7 @@ body{font-size:var(--fs-md);line-height:1.5}
 .tl-title{font-size:13px}
 .tl-meta{font-size:12px}
 .tl-tool{font-size:11.5px;padding:5px 10px}
-.tl-ruler span{font-size:13px}
+.tl-ruler span{font-size:12px}
 .tl-clip{font-size:10.5px;padding:3px 7px}
 .tl-track-label{font-size:11px}
 
