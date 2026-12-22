@@ -646,21 +646,24 @@ nav::-webkit-scrollbar-thumb{background:#2c3340;border-radius:3px}
 .studio-obs-url{font:9px/1.5 var(--font-mono);color:var(--studio-blue);background:#0b0e13;border:1px solid var(--studio-line);border-radius:4px;padding:8px;word-break:break-all;user-select:all}
 .studio-bottom{border-top:1px solid var(--studio-line);background:#0e1117;min-height:0}
 .tl{height:100%;display:flex;flex-direction:column}
-.tl-toolbar{height:28px;flex:0 0 28px;display:flex;align-items:center;gap:10px;padding:0 10px;border-bottom:1px solid var(--studio-line);font:10px var(--font-mono);color:var(--studio-muted)}
-.tl-title{font-family:var(--font-display);font-size:11px;color:var(--studio-text);font-weight:700}
-.tl-tc{color:var(--studio-accent)}
+.tl-toolbar{height:34px;flex:0 0 34px;display:flex;align-items:center;gap:12px;padding:0 12px;border-bottom:1px solid var(--studio-line);font:12px var(--font-mono);color:var(--studio-text)}
+.tl-title{font-family:var(--font-display);font-size:13px;color:var(--studio-text);font-weight:700}
+.tl-tc{font-size:14px;font-weight:700;letter-spacing:.5px;color:var(--studio-accent)}
+.tl-meta{font-size:12px;color:var(--studio-text)}
 .tl-spacer{flex:1}
-.tl-tool{border:1px solid var(--studio-line);border-radius:3px;padding:3px 7px;font-size:9px;color:var(--studio-muted)}
+.tl-tool{border:1px solid var(--studio-line);border-radius:4px;padding:5px 10px;font-size:11.5px;color:var(--studio-text);background:rgba(255,255,255,.02)}
 .tl-tool:hover{color:var(--studio-accent);border-color:var(--studio-accent)}
-.tl-tool-sep{width:1px;height:14px;flex:0 0 1px;background:var(--studio-line);margin:0 1px}
+.tl-tool.on{color:var(--studio-accent);border-color:var(--studio-accent);background:rgba(240,180,41,.14)}
+.tl-tool-sep{width:1px;height:18px;flex:0 0 1px;background:var(--studio-line);margin:0 1px}
 .tl-body{flex:1;min-height:0;display:flex;flex-direction:row}
-.tl-toolrail{flex:0 0 72px;width:72px;display:grid;grid-template-columns:repeat(2,28px);justify-content:center;align-content:start;gap:4px;padding:6px 4px;border-right:1px solid rgba(240,180,41,.35);background:var(--studio-panel);overflow-y:auto;overflow-x:hidden}
-.tl-toolbtn{width:28px;height:28px;display:grid;place-items:center;border:1px solid transparent;border-radius:4px;font:14px var(--font-mono);color:var(--studio-muted);cursor:pointer}
-.tl-toolbtn:hover{color:var(--studio-accent);border-color:var(--studio-line)}
-.tl-toolbtn.on{color:var(--studio-accent);border-color:var(--studio-accent);background:rgba(240,180,41,.14)}
-.tl-toolbtn:disabled{opacity:.32;cursor:not-allowed}
-.tl-toolbtn:disabled:hover{color:var(--studio-muted);border-color:transparent}
-.tl-toolrail-sep{grid-column:1/-1;width:70%;height:1px;background:var(--studio-line);margin:2px 0}
+.tl-toolrail{flex:0 0 88px;width:88px;display:grid;grid-template-columns:repeat(2,36px);justify-content:center;align-content:start;gap:6px;padding:8px 6px;border-right:1px solid rgba(240,180,41,.45);background:var(--studio-panel);overflow-y:auto;overflow-x:hidden}
+.tl-toolbtn{width:36px;height:36px;display:grid;place-items:center;border:1px solid var(--studio-line);border-radius:6px;color:var(--studio-text);background:rgba(255,255,255,.02);cursor:pointer}
+.tl-toolbtn svg{width:22px;height:22px;display:block}
+.tl-toolbtn:hover{color:var(--studio-accent);border-color:var(--studio-accent);background:rgba(240,180,41,.08)}
+.tl-toolbtn.on{color:var(--studio-accent);border-color:var(--studio-accent);background:rgba(240,180,41,.18)}
+.tl-toolbtn:disabled{opacity:.55;cursor:not-allowed;color:var(--studio-text)}
+.tl-toolbtn:disabled:hover{color:var(--studio-text);border-color:var(--studio-line);background:rgba(255,255,255,.02)}
+.tl-toolrail-sep{grid-column:1/-1;width:78%;height:1px;background:var(--studio-line);margin:2px 0}
 .tl-track-area{flex:1;min-width:0;display:flex;flex-direction:column}
 /* 时间轴底部导航条：KaraStudio 风格——一条灰色细线 + 两端空心圆手柄，无箭头、无高亮填充 */
 .tl-scrollbar{height:22px;flex:0 0 22px;display:flex;align-items:center;gap:0;padding:0 12px;border-top:1px solid var(--studio-line);background:var(--studio-panel);font:10px var(--font-mono);color:var(--studio-muted)}
@@ -1154,10 +1157,12 @@ body{font-size:var(--fs-md);line-height:1.5}
 .stage-empty-act{font-size:13px;padding:10px 16px}
 
 /* 时间轴 */
-.tl-toolbar{font-size:11px;gap:12px}
-.tl-title{font-size:12px}
-.tl-tool{font-size:10.5px;padding:4px 8px}
-.tl-ruler span{font-size:10px}
+.tl-toolbar{font-size:12px;gap:12px}
+.tl-title{font-size:13px}
+.tl-tc{font-size:14px}
+.tl-meta{font-size:12px}
+.tl-tool{font-size:11.5px;padding:5px 10px}
+.tl-ruler span{font-size:11px}
 .tl-clip{font-size:10.5px;padding:3px 7px}
 .tl-track-label{font-size:11px}
 
