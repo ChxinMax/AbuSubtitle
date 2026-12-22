@@ -923,10 +923,14 @@ function StudioFrame({ project, dirty, mode, onModeChange, go, health, left, rig
       ['输出窗口', '/output'],
     ] },
     { label: '帮助', items: [
+      // 使用说明：帮助中心 + 快捷键
       ['使用帮助', '/help'],
-      ...(onEditAction ? ['-', ['键盘快捷键', 'act:shortcuts']] : []),
-      ['显示日志文件', 'help:log'],
+      ...(onEditAction ? [['键盘快捷键', 'act:shortcuts']] : []),
       '-',
+      // 排障
+      ['日志', 'help:log'],
+      '-',
+      // 版本信息
       ['版本', 'help:version'],
       ['关于 AbuSubtitle', 'help:about'],
     ] },
@@ -4829,7 +4833,7 @@ const HELP_SECTIONS = [
       ['视图', '工作区呈现：恢复默认布局、全屏预览、轨道与贴纸面板。'],
       ['工具', '当前工程加工：自动打轴、时间校准、逐词编辑器、快速质检，以及独立的识别/翻译/审阅流程。'],
       ['工作区', '系统运维与输出：系统诊断、任务中心、数据备份、输出窗口。'],
-      ['帮助', '排障与说明：使用帮助、键盘快捷键、显示日志、版本、关于。'],
+      ['帮助', '排障与说明：使用帮助、键盘快捷键、日志、版本、关于。'],
     ]},
   { id: 'format', no: '03', title: '格式支持', desc: '导入可回读，导出可互认',
     points: [
@@ -4867,7 +4871,7 @@ function HelpCenter({ go }) {
       </div>
     </section>)}
     <div className="help-foot panel">
-      <span>还没找到答案？到「工具 → 显示日志文件」查看运行日志，或「工作区 → 系统诊断」跑一次链路自检。</span>
+      <span>还没找到答案？到「帮助 → 日志」查看运行日志，或「工作区 → 系统诊断」跑一次链路自检。</span>
       <button onClick={() => go('/editor')}>打开字幕编辑器</button>
     </div>
   </div>;
