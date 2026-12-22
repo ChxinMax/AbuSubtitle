@@ -2870,12 +2870,15 @@ function Editor() {
   };
   // 自动打轴：歌词文本 + 已挂载音频 -> 后端识别并对齐出每行/每字时间，写回当前轨道
   const autoTiming = async () => {
-    if (autoTimingBusy) return;
-    if (isProjTrack()) { setLyricMsg('投影轨不单独打轴，请在主字幕轨操作'); return; }
+    // 从工具菜单触发时先回到「文本」页并展开粘贴区，保证进度与结果提示可见
+    setLeftTab('lyrics'); setPasteCollapsed(false);
+    if (autoTimingBusy) { noticeAlert('自动打轴正在运行中，请等待完成'); return; }
+    const fail = (msg) => { setLyricMsg(msg); noticeAlert(msg); };
+    if (isProjTrack()) { fail('投影轨不单独打轴，请在主字幕轨操作'); return; }
     const rows = activeSubs();
-    if (!rows.length) { setLyricMsg('请先粘贴文本'); return; }
+    if (!rows.length) { fail('请先粘贴文本（或先用「AI 语音识别」听写），再点自动打轴'); return; }
     const mid = p && p.media && p.media.mediaId;
-    if (!mid) { setLyricMsg('请先点「导入音频」挂载素材，再自动打轴'); return; }
+    if (!mid) { fail('请先点「导入音频」挂载素材，再自动打轴'); return; }
     setAutoTimingBusy(true);
     setLyricMsg('自动打轴中：正在识别音频并对齐歌词…');
     try {
@@ -2892,10 +2895,10 @@ function Editor() {
         return { ...s, start: l.start, end: l.end,
           syllables: (l.syllables || []).map(w => ({ ...w })) };
       });
-      if (filled) { patchSubs(() => next, true); setLyricMsg('自动打轴完成：' + filled + ' 行已写入时间，可继续手动微调'); }
-      else setLyricMsg('自动打轴未匹配到歌词，请检查音频与文本是否对应');
+      if (filled) { patchSubs(() => next, true); const msg = '自动打轴完成：' + filled + ' 行已写入时间，可继续手动微调'; setLyricMsg(msg); noticeAlert(msg); }
+      else { const msg = '自动打轴未匹配到歌词，请检查音频与文本是否对应'; setLyricMsg(msg); noticeAlert(msg); }
     } catch (e) {
-      setLyricMsg('自动打轴失败：' + (e.message || String(e)));
+      const msg = '自动打轴失败：' + (e.message || String(e)); setLyricMsg(msg); noticeAlert(msg);
     } finally {
       setAutoTimingBusy(false);
     }
