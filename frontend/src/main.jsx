@@ -844,11 +844,12 @@ function StudioFrame({ project, dirty, mode, onModeChange, go, health, left, rig
         '-',
       ] : []),
       ...(onSave ? [['保存', 'save'], ['另存为（副本）', 'saveas']] : []),
-      ...(onClose ? [['关闭项目', 'close']] : []),
+      '-',
       ...(onEditAction ? [['项目设置（画布规格）', 'act:openCanvas']] : []),
       '-',
       ['导出中心', '/export'],
       '-',
+      ...(onClose ? [['关闭项目', 'close']] : []),
       ['返回首页', '/AbuSubtitle'],
     ] },
     { label: '编辑', items: [
