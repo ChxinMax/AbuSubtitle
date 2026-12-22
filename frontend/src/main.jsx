@@ -817,8 +817,6 @@ function StudioFrame({ project, dirty, mode, onModeChange, go, health, left, rig
         if (onEditAction && onEditAction(action)) break;
         // 工具栏类动作只在编辑器内生效，非编辑器页面点选时不要误跳路由
         if (action && action.startsWith('act:')) break;
-        // 工作区切换：编辑器内原地改工程模式，其它页面走对应入口
-        if (action && action.startsWith('mode:')) { changeMode(action.slice(5)); break; }
         if (action) go(action); // 路由路径
     }
   };
@@ -884,10 +882,6 @@ function StudioFrame({ project, dirty, mode, onModeChange, go, health, left, rig
       ['审阅批注', '/review'],
     ] },
     { label: '工作区', items: [
-      ['卡拉 OK 工作台', 'mode:karaoke'],
-      ['媒体制作工作台', 'mode:media'],
-      ['实时直播工作台', 'mode:live'],
-      '-',
       ['输出窗口', '/output'],
       '-',
       ['任务中心（队列 / 重试）', 'focus:tasks'],
