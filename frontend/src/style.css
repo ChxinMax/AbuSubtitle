@@ -1363,7 +1363,7 @@ body.abusub-resizing-h,body.abusub-resizing-h *{cursor:row-resize!important;user
   border-radius:10px;box-shadow:0 24px 80px rgba(0,0,0,.6);overflow:hidden
 }
 .help-modal-body{padding:18px 20px;overflow:auto;flex:1}
-.help-about p{margin:0;font-size:13px;line-height:1.9;color:var(--studio-text,#e8ecf4)}
+.about-val{font:12px var(--font-mono,#monospace);color:var(--text)!important}
 .help-log-path{
   font:10px var(--font-mono,#monospace);color:var(--studio-muted,#8a94a5);
   margin-bottom:8px;word-break:break-all
@@ -1381,7 +1381,6 @@ body.abusub-resizing-h,body.abusub-resizing-h *{cursor:row-resize!important;user
 }
 .help-version-row span{font-size:12px;color:var(--studio-muted,#9aa5b5)}
 .help-version-row b{font:12px var(--font-mono,#monospace);color:var(--studio-text,#e8ecf4);text-align:right}
-.help-about .help-version{margin-top:16px}
 .help-log-toggle{margin-top:12px}
 .help-log-toggle>button{
   padding:7px 12px;border:1px solid var(--studio-line,#2a313c);border-radius:6px;
@@ -1821,6 +1820,16 @@ body.abusub-resizing-h,body.abusub-resizing-h *{cursor:row-resize!important;user
 .dash .dash-section:nth-of-type(1){animation-delay:80ms}
 .dash .dash-section:nth-of-type(2){animation-delay:140ms}
 .dash .dash .recent{animation-delay:200ms}
+.dash-foot{
+  display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;
+  margin:42px 0 12px;padding-top:18px;border-top:1px solid var(--line);
+  color:var(--muted);font-size:12px
+}
+.dash-foot button{
+  padding:6px 12px;border:1px solid var(--line);border-radius:7px;background:var(--panel2);
+  color:var(--muted);font-size:12px;cursor:pointer
+}
+.dash-foot button:hover{border-color:var(--accent);color:var(--accent)}
 @keyframes rise{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
 
 /* 响应式 */

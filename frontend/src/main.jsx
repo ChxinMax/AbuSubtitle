@@ -621,7 +621,7 @@ function SceneLibrary({ activeId, onApply }) {
 function Shell({ go, children }) {
   const { health, collapsed, setCollapsed, createDraft } = useContext(AppCtx);
   const route = (location.hash || '#/AbuSubtitle').replace(/^#/, '');
-  const active = '/' + (route.split('/').filter(Boolean)[0] || 'AbuSubtitle');
+  const active = route === '/about' ? '/help' : '/' + (route.split('/').filter(Boolean)[0] || 'AbuSubtitle');
   // 「字幕编辑器」是工具入口：点它新建干净的空白工程，而不是恢复最近工程。
   // 继续上次编辑请走「工程库」或首页「最近工程」。
   // help 走帮助弹窗事件；focus 先跳导出中心再滚动定位；blank 新建空白工程。
@@ -753,12 +753,11 @@ function StudioFrame({ project, dirty, mode, onModeChange, go, health, left, rig
     if (onRename) await onRename(name);
   };
   const [openMenu, setOpenMenu] = useState(null);   // 当前展开的顶级菜单 label
-  const [helpView, setHelpView] = useState(null);   // 帮助弹窗：about / diagnostics
+  const [helpView, setHelpView] = useState(null);   // 诊断弹窗（关于已独立为 /about 页面）
   const [logText, setLogText] = useState('');
   const [logFile, setLogFile] = useState('');
   const [logLoading, setLogLoading] = useState(false);
   const [logOpen, setLogOpen] = useState(false);
-  const [versionInfo, setVersionInfo] = useState(null);
   const [diagInfo, setDiagInfo] = useState(null);
   const menuRef = useRef(null);
   const modeRef = useRef(null);   // 模式切换下拉容器（独立于菜单 nav，需一起判定"点击内部"）
@@ -776,12 +775,6 @@ function StudioFrame({ project, dirty, mode, onModeChange, go, health, left, rig
   }, []);
   const openHelp = (kind) => {
     setHelpView(kind);
-    if (kind === 'about') {
-      setVersionInfo(null);
-      Promise.all([api.health(), api.config()])
-        .then(([h, c]) => setVersionInfo({ ...h, ...c }))
-        .catch(e => setVersionInfo({ error: e.message }));
-    }
     if (kind === 'diagnostics') {
       setDiagInfo(null);
       setLogOpen(false); setLogText(''); setLogLoading(false);
@@ -809,7 +802,6 @@ function StudioFrame({ project, dirty, mode, onModeChange, go, health, left, rig
   const runAction = (action, opts = {}) => {
     setOpenMenu(null);
     switch (action) {
-      case 'help:about': openHelp('about'); break;
       case 'help:diagnostics': openHelp('diagnostics'); break;
       case 'focus:backup': sessionStorage.setItem('abusub.focus', 'backup'); go('/export'); break;
       case 'focus:tasks': sessionStorage.setItem('abusub.focus', 'tasks'); go('/export'); break;
@@ -931,7 +923,7 @@ function StudioFrame({ project, dirty, mode, onModeChange, go, health, left, rig
       ['使用帮助', '/help'],
       ...(onEditAction ? [['键盘快捷键', 'act:shortcuts']] : []),
       '-',
-      ['关于 AbuSubtitle', 'help:about'],
+      ['关于 AbuSubtitle', '/about'],
     ] },
   ];
   return (
@@ -1015,23 +1007,10 @@ function StudioFrame({ project, dirty, mode, onModeChange, go, health, left, rig
     {helpView && <div className="wysiwyg-modal help-modal" onClick={() => setHelpView(null)}>
       <div className="help-modal-box" onClick={e => e.stopPropagation()}>
         <div className="wysiwyg-head">
-          <b>{helpView === 'about' ? '关于 AbuSubtitle' : '系统诊断'}</b>
+          <b>系统诊断</b>
           <button onClick={() => setHelpView(null)}>✕</button>
         </div>
         <div className="help-modal-body">
-          {helpView === 'about' && <div className="help-about">
-            <p>AbuSubtitle 工业级字幕工作站 v2.1 · React 前端 + Python 后端 + GPU 推理。工程保存在本机后端，AI 识别走本机 GPU。</p>
-            <div className="help-version">
-              {versionInfo ? <>
-                <div className="help-version-row"><span>应用版本</span><b>AbuSubtitle 工业级字幕工作站 v2.1</b></div>
-                <div className="help-version-row"><span>服务标识</span><b>{versionInfo.service || 'AbuSubtitleStation'}</b></div>
-                <div className="help-version-row"><span>构建号</span><b>{versionInfo.build || '—'}</b></div>
-                <div className="help-version-row"><span>推理模式</span><b>{versionInfo.engineMode || versionInfo.asrMode || '—'}</b></div>
-                <div className="help-version-row"><span>推理设备</span><b>{versionInfo.gpu === 'cuda' ? 'GPU (CUDA)' : (versionInfo.gpu || '—')}</b></div>
-                <div className="help-version-row"><span>引擎状态</span><b>{versionInfo.engine || '—'}</b></div>
-              </> : <div className="studio-empty">{versionInfo?.error ? '读取版本失败：' + versionInfo.error : '正在读取版本信息…'}</div>}
-            </div>
-          </div>}
           {helpView === 'diagnostics' && <div className="help-version">
             {diagInfo ? <>
               <div className="help-version-row"><span>总体状态</span><b className={diagInfo.ok ? 'ok-text' : 'err-text'}>{diagInfo.ok ? '就绪' : '异常'}</b></div>
@@ -1735,6 +1714,10 @@ function Dashboard({ go }) {
       </section>
 
       <Projects limit={8} />
+      <div className="dash-foot">
+        <span>AbuSubtitle 工业级字幕工作站 v2.1 · 本机离线推理</span>
+        <button onClick={() => go('/about')}>关于 AbuSubtitle</button>
+      </div>
     </div>
   );
 }
@@ -4860,7 +4843,7 @@ function HelpCenter({ go }) {
       <div className="help-hero-sub">下面是从零到成片的路径与菜单说明。需要逐键对照？看键盘快捷键。</div>
       <div className="help-hero-actions">
         <button onClick={() => jump('start')}>快速上手</button>
-        <button onClick={() => window.dispatchEvent(new CustomEvent('abusub:help', { detail: 'about' }))}>关于本系统</button>
+        <button onClick={() => go('/about')}>关于本系统</button>
       </div>
     </div>
     <div className="help-quick panel">
@@ -4875,6 +4858,45 @@ function HelpCenter({ go }) {
     <div className="help-foot panel">
       <span>还没找到答案？到「工作区 → 系统诊断」跑一次链路自检，必要时展开运行日志。</span>
       <button onClick={() => go('/editor')}>打开字幕编辑器</button>
+    </div>
+  </div>;
+}
+
+// 关于页：沿用帮助中心版式，承载产品简介与本机版本明细
+function AboutPage({ go }) {
+  const [info, setInfo] = useState(null);
+  useEffect(() => {
+    Promise.all([api.health(), api.config()])
+      .then(([h, c]) => setInfo({ ...h, ...c }))
+      .catch(e => setInfo({ error: e.message }));
+  }, []);
+  const rows = [
+    ['应用版本', 'AbuSubtitle 工业级字幕工作站 v2.1'],
+    ['服务标识', info?.service || 'AbuSubtitleStation'],
+    ['构建号', info?.build || '—'],
+    ['推理模式', info?.engineMode || info?.asrMode || '—'],
+    ['推理设备', info?.gpu === 'cuda' ? 'GPU (CUDA)' : (info?.gpu || '—')],
+    ['引擎状态', info?.engine || '—'],
+  ];
+  return <div className="page">
+    <div className="page-head"><h2>关于 AbuSubtitle</h2><p>工业级字幕工作站 · 本机离线推理 · 工程保存在本机</p></div>
+    <div className="help-hero panel">
+      <div className="help-hero-title">把文本变成有时间的字幕，再送到画面上。</div>
+      <div className="help-hero-sub">AbuSubtitle 工业级字幕工作站 v2.1 · React 前端 + Python 后端 + GPU 推理。工程保存在本机后端，AI 识别走本机 GPU。</div>
+      <div className="help-hero-actions">
+        <button onClick={() => go('/help')}>使用帮助</button>
+        <button onClick={() => go('/editor')}>打开字幕编辑器</button>
+      </div>
+    </div>
+    <section className="help-section panel">
+      <div className="help-section-head"><span>01</span><h3>版本与运行环境</h3><small>当前本机实例</small></div>
+      <div className="help-points">
+        {rows.map(([k, v]) => <div className="help-point" key={k}><b>{k}</b><span className="about-val">{v}</span></div>)}
+      </div>
+    </section>
+    <div className="help-foot panel">
+      <span>{info?.error ? '读取版本信息失败：' + info.error : '以上信息来自本机后端实时接口。'}</span>
+      <button onClick={() => go('/help')}>帮助中心</button>
     </div>
   </div>;
 }
@@ -5067,6 +5089,7 @@ function Root() {
     case '/live': page = <LiveStudio />; break;
     case '/output': page = <SimplePage title="输出窗口 / OBS">独立透明输出窗口，可作为 OBS 浏览器源。地址：<code>{location.origin}/output.html</code></SimplePage>; break;
     case '/help': page = <HelpCenter go={go} />; break;
+    case '/about': page = <AboutPage go={go} />; break;
     case '/AbuSubtitle':
     default: page = <Dashboard go={go} />;
   }
