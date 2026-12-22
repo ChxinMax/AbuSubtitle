@@ -754,6 +754,8 @@ function StudioFrame({ project, dirty, mode, onModeChange, go, health, left, rig
     if (onRename) await onRename(name);
   };
   const [openMenu, setOpenMenu] = useState(null);   // 当前展开的顶级菜单 label
+  const [notice, setNotice] = useState('');         // 居中提示框（替代原生 alert）
+  const noticeAlert = (msg) => setNotice(String(msg));
   const [helpView, setHelpView] = useState(null);   // 诊断弹窗（关于已独立为 /about 页面）
   const [logText, setLogText] = useState('');
   const [logFile, setLogFile] = useState('');
@@ -3169,8 +3171,8 @@ function Editor() {
   // WYSIWYG：当前时间点的真实烧录帧 URL
   const wysiwygUrl = p ? api.previewFrameUrl(p.id, time, wysiwygVideo) : '';
   const save = async () => {
-    try { await saveCurrent(); setDirty(false); alert('已保存到本机工程库'); }
-    catch (e) { alert('保存失败：' + e.message); }
+    try { await saveCurrent(); setDirty(false); noticeAlert('已保存到本机工程库'); }
+    catch (e) { noticeAlert('保存失败：' + e.message); }
   };
   // 项目名称重命名：由 StudioFrame 的 studio-meta 行触发，这里负责保存；草稿态只改内存不落盘
   const renameProject = async (name) => {
@@ -3181,7 +3183,7 @@ function Editor() {
   };
   // 另存为副本：复制当前工程为新 id、新名字，不覆盖原工程
   const saveAsCopy = async () => {
-    if (!p) { alert('请先打开一个工程'); return; }
+    if (!p) { noticeAlert('请先打开一个工程'); return; }
     const base = (p.name || '未命名工程').replace(/（副本(?: \d+)?）$/, '');
     const name = window.prompt('另存为副本，输入新名称：', base + '（副本）');
     if (!name) return;
@@ -3192,8 +3194,8 @@ function Editor() {
       await api.saveProject(copy);
       sessionStorage.setItem('abusub.current', copy.id);
       setProject(copy); setDirty(false); discardDraft();
-      alert('已另存为副本：' + name);
-    } catch (e) { alert('另存为失败：' + e.message); }
+      noticeAlert('已另存为副本：' + name);
+    } catch (e) { noticeAlert('另存为失败：' + e.message); }
   };
   // 关闭项目：回到空工程工作区（不删工程，工程仍在工程库）；草稿未保存则提示，丢弃不落盘
   const closeProject = () => {
@@ -4209,6 +4211,12 @@ function Editor() {
           <button onClick={() => setShowAddTrack(false)}>取消</button>
           <button className="btn primary" onClick={confirmAddTrack}>创建轨道</button>
         </div>
+      </div>
+    </div>}
+    {notice && <div className="wysiwyg-modal notice-modal" onClick={() => setNotice('')}>
+      <div className="notice-box" onClick={e => e.stopPropagation()}>
+        <div className="notice-msg">{notice}</div>
+        <button className="btn primary" onClick={() => setNotice('')}>确定</button>
       </div>
     </div>}
   </StudioFrame>;

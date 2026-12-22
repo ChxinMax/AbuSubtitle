@@ -786,6 +786,13 @@ nav::-webkit-scrollbar-thumb{background:#2c3340;border-radius:3px}
 .wysiwyg-box img{display:block;width:auto;max-width:100%;max-height:calc(100vh - 160px);background:#000;margin:0 auto;object-fit:contain;flex:1 1 auto;min-height:0}
 .wysiwyg-foot{border-top:1px solid var(--studio-line, #2a313c);color:var(--studio-muted, #8492a6);font-size:11px}
 .wysiwyg-foot button{padding:6px 14px;background:var(--studio-accent, #f0b429);color:#0b0e13;border:none;border-radius:4px;cursor:pointer;font-weight:bold}
+.notice-modal{background:rgba(0,0,0,.55)}
+.notice-box{
+  width:min(380px,calc(100vw - 40px));padding:24px 26px;border-radius:10px;
+  background:var(--studio-panel,#161b22);border:1px solid var(--studio-line,#2a313c);
+  box-shadow:0 24px 70px rgba(0,0,0,.6);text-align:center
+}
+.notice-msg{font-size:13px;line-height:1.7;color:var(--studio-text,#e8ecf4);margin-bottom:20px}
 .studio-inspector select{width:100%;box-sizing:border-box;padding:7px 9px;background:var(--studio-panel2,#12161c);border:1px solid var(--studio-line,#2a313c);border-radius:4px;color:inherit;font-size:12px}
 
 @media(max-width:1100px){
