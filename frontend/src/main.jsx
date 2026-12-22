@@ -1622,6 +1622,12 @@ function Dashboard({ go }) {
         <div className="metric"><span className="metric-val">{s.tasksDone ?? '—'}<small>/{s.tasks ?? '—'}</small></span><span className="metric-label">完成任务</span></div>
       </div>
 
+      {/* 工作场景：三种模式是进来第一个要做的决策，属于场景入口而非能力罗列 */}
+      <section className="dash-section">
+        <div className="sec-title">工作场景 <span className="count">选一种开始</span></div>
+        <ModeTabs active="" onSelect={(m) => go(m.id === 'live' ? '/live' : '/new?mode=' + m.id)} />
+      </section>
+
       {/* 创作流程：从素材到成片的实际操作路径；入口在左侧导航，这里只讲顺序，不重复罗列能力 */}
       <section className="dash-section">
         <div className="sec-title">创作流程 <span className="count">从素材到成片</span></div>
