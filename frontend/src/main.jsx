@@ -914,12 +914,13 @@ function StudioFrame({ project, dirty, mode, onModeChange, go, health, left, rig
       ['审阅批注', '/review'],
     ] },
     { label: '工作区', items: [
-      ['输出窗口', '/output'],
-      '-',
-      // 系统运维四件套：自检 → 队列 → 数据，与左侧导航「系统运维」组对齐
+      // 系统运维组：自检 → 队列 → 数据，与左侧导航「系统运维」组对齐
       ['系统诊断', 'help:diagnostics'],
       ['任务中心', 'focus:tasks'],
       ['数据备份', 'focus:backup'],
+      '-',
+      // 输出场景：工作流终点，收尾
+      ['输出窗口', '/output'],
     ] },
     { label: '帮助', items: [
       ...(onEditAction ? [['键盘快捷键', 'act:shortcuts'], '-'] : []),
