@@ -38,6 +38,7 @@ const NAV = [
   { group: '创作中心', items: [
     { path: '/AbuSubtitle', icon: '⌂', label: '工作台首页', tone: 'amber' },
     { path: '/new',        icon: '＋', label: '新建项目',   tone: 'amber' },
+    { path: '/projects',  icon: '▣', label: '工程库',     tone: 'amber' },
     { path: '/asr',        icon: '◎', label: '字幕识别',   tone: 'blue', tag: 'AI' },
   ]},
   { group: '字幕工作台', items: [
@@ -45,7 +46,6 @@ const NAV = [
     { path: '/qc',        icon: '✓', label: '质检 QC',    tone: 'green', tag: 'QC' },
     { path: '/bilingual', icon: '文', label: '双语翻译',   tone: 'violet' },
     { path: '/review',    icon: '审', label: '审阅批注',   tone: 'cyan' },
-    { path: '/projects',  icon: '▣', label: '工程库',     tone: 'amber' },
     { path: '/export',    icon: '⇩', label: '导出中心',   tone: 'amber', tag: '22' },
   ]},
   { group: '输出', items: [
@@ -56,6 +56,8 @@ const NAV = [
     { icon: '◈', label: '系统诊断', tone: 'cyan',   help: 'diagnostics' },
     { icon: '⛃', label: '数据备份', tone: 'violet', focus: 'backup' },
     { icon: '≡', label: '任务中心', tone: 'green',  focus: 'tasks' },
+  ]},
+  { group: '支持', items: [
     { path: '/help', icon: '?', label: '帮助', tone: 'amber' },
   ]},
 ];
@@ -761,15 +763,13 @@ function StudioFrame({ project, dirty, mode, onModeChange, go, health, left, rig
     { label: '文件', items: [
       ['新建项目', 'new'],
       ['打开工程库', '/projects'],
-      ['打开最近使用', '/projects'],
       '-',
       ['关闭项目', 'close'],
       '-',
       ['保存', 'save'],
       ['另存为（副本）', 'saveas'],
       '-',
-      ['导入字幕', '/asr'],
-      ['识别字幕', '/asr'],
+      ['字幕识别', '/asr'],
       '-',
       ['导出中心', '/export'],
       ['批量导出', '/export'],
@@ -777,8 +777,6 @@ function StudioFrame({ project, dirty, mode, onModeChange, go, health, left, rig
       ['数据备份与恢复', 'focus:backup'],
       ['任务中心（队列 / 重试）', 'focus:tasks'],
       '-',
-      ['项目管理', '/projects'],
-      ['系统诊断', 'help:diagnostics'],
       ['返回首页', '/AbuSubtitle'],
     ] },
     { label: '编辑', items: [
@@ -790,6 +788,7 @@ function StudioFrame({ project, dirty, mode, onModeChange, go, health, left, rig
       ['字幕编辑器（新建空白）', 'new'],
       ['质检 QC', '/qc'],
       ['双语翻译', '/bilingual'],
+      ['审阅批注', '/review'],
       ...(onEditAction ? [
         '-',
         ['＋ 新建字幕轨', 'act:addCaptionTrack'],
@@ -801,18 +800,18 @@ function StudioFrame({ project, dirty, mode, onModeChange, go, health, left, rig
       ] : []),
     ] },
     { label: '视图', items: [
-      ['审阅批注', '/review'],
       ['输出窗口', '/output'],
+      ['实时直播字幕', '/live'],
       '-',
       ['恢复默认窗口', 'resetLayout'],
     ] },
-    { label: '识别', items: [['字幕识别', '/asr'], ['实时直播字幕', '/live']] },
+    { label: '识别', items: [['字幕识别', '/asr']] },
     ...(onEditAction ? [{
       label: '工具',
       items: [
         [mode === 'media' ? '双语' : mode === 'live' ? '直播' : '逐词', 'act:inspectorWord'],
         ['工具箱', 'act:inspectorTools'],
-        ['质检 QC', 'act:inspectorQc'],
+        ['QC 检查面板', 'act:inspectorQc'],
       ],
     }] : []),
     { label: '帮助', items: [
