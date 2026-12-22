@@ -3541,6 +3541,52 @@ function Editor() {
       </>}
     </>;
   };
+  // 片头/片尾模板共用逻辑：③「样式」与⑤「模板」两处入口共用同一套模板数据与套用/另存行为
+  const cardTplCtx = (which) => {
+    const label = which === 'intro' ? '片头' : '片尾';
+    const card = cardOf(p, which);
+    const builtins = CARD_TEMPLATES_BY_WHICH[which];
+    const customs = customTemplates.filter(t => t.type === 'card' && t.which === which)
+      .map(t => ({ ...t, cat: t.card?.image ? 'image' : 'text', _custom: true }));
+    const sameTpl = (t) => Object.keys(t.card).every(k =>
+      k === 'enabled' || k === 'text' || k === 'subtitle' ||
+      String(card[k] ?? '') === String(t.card[k] ?? ''));
+    const activeTpl = [...builtins, ...customs].find(sameTpl);
+    const applyTpl = (tpl, replaceText) => {
+      const next = applyCardTemplate(p, which, tpl, replaceText);
+      setProject(next);
+      setDirty(true);
+      const nw = cardWindow(next, which);
+      if (nw.visible) { setTime((nw.start + nw.end) / 2); setPlaying(false); }
+    };
+    const saveCurrentAsTpl = async () => {
+      const name = window.prompt(`给当前${label}起个模板名：`, (p.name || '我的工程') + ' · ' + label);
+      if (!name) return;
+      try {
+        await saveTemplate({
+          id: 'card-' + Math.random().toString(36).slice(2, 10),
+          type: 'card', which, name: name.slice(0, 40),
+          desc: '我的' + label + '模板', cat: card.image ? 'image' : 'text',
+          sampleText: card.text || '', sampleSubtitle: card.subtitle || '',
+          card: { ...card },
+        });
+        noticeAlert('已保存到系统模板库');
+      } catch (e) { noticeAlert('保存模板失败：' + e.message); }
+    };
+    return { label, builtins, customs, activeTpl, applyTpl, saveCurrentAsTpl };
+  };
+  // ③「样式 → 片头 / 片尾」内的模板选择区：直接选模板后仍可在当前面板微调外观
+  const renderCardTemplatePicker = (which) => {
+    const { label, builtins, customs, activeTpl, applyTpl, saveCurrentAsTpl } = cardTplCtx(which);
+    return <>
+      <div className="style-group-title style-group-title-row">{label}模板 · 选择
+        <button className="studio-mini" onClick={() => { setInspector('template'); setTplView(which); }}>打开{label}模板库 →</button>
+      </div>
+      <CardTemplateLibrary key={'style-' + which} which={which} builtins={builtins} customs={customs}
+        activeId={activeTpl?.id || null} replaceText={replaceCardText} onReplaceText={setReplaceCardText}
+        onApply={applyTpl} onSave={saveCurrentAsTpl} />
+    </>;
+  };
   const left = <div className="studio-panel">
     <div className="studio-panel-head">
       <b>编辑工作台</b>
@@ -3755,10 +3801,11 @@ function Editor() {
           if (nw.visible && (time < nw.start || time > nw.end)) { setTime((nw.start + nw.end) / 2); setPlaying(false); }
         };
         return <>
-          <div className="style-group-title">{label}卡片外观</div>
+          {renderCardTemplatePicker(which)}
+          <div className="style-group-title">{label}卡片外观 · 可在当前面板微调</div>
           <div className="layout-hint">{which === 'intro'
-            ? '片头出现在成片最开始，用于放歌名/演唱者等标题文字。字体、描边可留空跟随全片样式。'
-            : '片尾出现在成片结尾，用于放致谢/署名等文字。字体、描边可留空跟随全片样式。'}</div>
+            ? '片头出现在成片最开始，用于放歌名/演唱者等标题文字。先选模板再微调字体、字号、颜色；字体、描边可留空跟随全片样式。'
+            : '片尾出现在成片结尾，用于放致谢/署名等文字。先选模板再微调字体、字号、颜色；字体、描边可留空跟随全片样式。'}</div>
           <div className={'card-status-bar' + (w.visible ? ' on' : '')}>
             <b>{stateText}</b>
             {!w.card.enabled && <button className="studio-mini" onClick={() => patchCard(which, { enabled: true })}>启用{label}</button>}
@@ -3779,8 +3826,9 @@ function Editor() {
       const total = cardDuration(p);
       return <div className="studio-inspector card-editor">
         <div className="style-group-title">{label} · 文字与时间</div>
-        <div className="layout-hint">{label}模板库已移至右侧「属性面板 → 模板 → {label}模板」；外观在③「样式 → {label}」段。</div>
-        <button className="studio-wide" onClick={() => { setInspector('template'); setTplView(which); }}>打开{label}模板库 →</button>
+        <div className="layout-hint">{label}模板可在③「样式 → {label}」直接选用，也可在右侧「属性面板 → 模板 → {label}模板」管理；外观在③「样式 → {label}」段微调。</div>
+        <button className="studio-wide" onClick={() => { setStyleScope(which); setLeftTab('style'); }}>在样式中选{label}模板并编辑外观 →</button>
+        <button className="studio-wide" onClick={() => { setInspector('template'); setTplView(which); }}>打开右侧{label}模板库 →</button>
         <label className="studio-check"><input type="checkbox" checked={!!card.enabled} onChange={e => patchCard(which, { enabled: e.target.checked })} /> 启用{label}</label>
         <label className="studio-field"><span>主文字（支持多行，用回车换行）</span>
           <textarea rows={2} value={card.text} placeholder={which === 'intro' ? '例如：歌名' : '例如：感谢观看'} onChange={e => patchCard(which, { text: e.target.value })} /></label>
@@ -3808,40 +3856,12 @@ function Editor() {
   const subRow = activeSubs().find(s => s.id === editId)
     || (activeIdx >= 0 ? subList[activeIdx] : null)
     || subList[0] || null;
-  // 片头/片尾模板库视图：统一装在⑤「模板 → 片头模板 / 片尾模板」下，模板库 + 当前文字与时间
+  // 片头/片尾模板库视图：⑤「模板 → 片头模板 / 片尾模板」下，模板库 + 当前文字与时间
   const renderCardTplView = (which) => {
-    const label = which === 'intro' ? '片头' : '片尾';
+    const { label, builtins, customs, activeTpl, applyTpl, saveCurrentAsTpl } = cardTplCtx(which);
     const card = cardOf(p, which);
     const win = cardWindow(p, which);
     const total = cardDuration(p);
-    const builtins = CARD_TEMPLATES_BY_WHICH[which];
-    const customs = customTemplates.filter(t => t.type === 'card' && t.which === which)
-      .map(t => ({ ...t, cat: t.card?.image ? 'image' : 'text', _custom: true }));
-    const sameTpl = (t) => Object.keys(t.card).every(k =>
-      k === 'enabled' || k === 'text' || k === 'subtitle' ||
-      String(card[k] ?? '') === String(t.card[k] ?? ''));
-    const activeTpl = [...builtins, ...customs].find(sameTpl);
-    const applyTpl = (tpl, replaceText) => {
-      const next = applyCardTemplate(p, which, tpl, replaceText);
-      setProject(next);
-      setDirty(true);
-      const nw = cardWindow(next, which);
-      if (nw.visible) { setTime((nw.start + nw.end) / 2); setPlaying(false); }
-    };
-    const saveCurrentAsTpl = async () => {
-      const name = window.prompt(`给当前${label}起个模板名：`, (p.name || '我的工程') + ' · ' + label);
-      if (!name) return;
-      try {
-        await saveTemplate({
-          id: 'card-' + Math.random().toString(36).slice(2, 10),
-          type: 'card', which, name: name.slice(0, 40),
-          desc: '我的' + label + '模板', cat: card.image ? 'image' : 'text',
-          sampleText: card.text || '', sampleSubtitle: card.subtitle || '',
-          card: { ...card },
-        });
-        noticeAlert('已保存到系统模板库');
-      } catch (e) { noticeAlert('保存模板失败：' + e.message); }
-    };
     return <div className="studio-inspector card-editor">
       <div className="style-group-title">{label}模板库</div>
       <CardTemplateLibrary key={which} which={which} builtins={builtins} customs={customs}

@@ -907,6 +907,8 @@ nav::-webkit-scrollbar-thumb{background:#2c3340;border-radius:3px}
 /* 样式面板分组标题：基础样式 / 视觉氛围 */
 .style-group-title{font-size:11px;letter-spacing:.5px;color:var(--studio-accent,#f0b429);font-weight:600;padding:4px 0 7px;margin:2px 0 12px;border-bottom:1px solid var(--studio-line,#2a313c)}
 .style-group-title:not(:first-child){margin-top:8px}
+.style-group-title-row{display:flex;align-items:center;gap:8px}
+.style-group-title-row .studio-mini{margin-left:auto;padding:3px 8px;font-size:10px}
 /* 字体未安装提示：导出/烧录会回退到系统默认字体 */
 .font-warn{margin-top:5px;font-size:10px;line-height:1.4;color:#f0b429;opacity:.9}
 /* 位置九宫格：一个框选 上中下 × 左中右 */
