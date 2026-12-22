@@ -1580,7 +1580,7 @@ function Timeline({ subtitles = [], time = 0, duration = 0, onSeek, fps = 30, li
     <div className="tl">
       <div className="tl-toolbar">
         <span className="tl-title">{live ? '直播字幕轨' : '时间轴'}</span>
-        <span className="tl-tc" title="当前时间码 / 总时长（时:分:秒:帧）"><b>{fmt(time)}</b><i>/</i><em>{fmt(dur)}</em></span>
+        <span className="tl-tc">{fmt(time)} / {fmt(dur)}</span>
         <span className="tl-meta">{fps} fps{realPeaks ? ' · 波形' : ''}{zoom > 1 ? ' · ' + zoom.toFixed(1) + '×' : ''}</span>
         <span className="tl-spacer"></span>
         <button className={'tl-tool' + (snap ? ' on' : '')} title="吸附：拖拽打点对齐到帧边界" onClick={() => setSnap(v => !v)}>吸附</button>
@@ -1606,7 +1606,8 @@ function Timeline({ subtitles = [], time = 0, duration = 0, onSeek, fps = 30, li
         </div>
         <div className="tl-track-area" style={{ '--tl-headw': '64px' }}>
       <div className={'tl-ruler' + (tool === 'hand' ? ' pan' : tool === 'cut' ? ' cut' : tool === 'text' ? ' txt' : tool === 'zoom' ? ' zoom' : '')} onClick={seek}>
-        {ticks.map((t, i) => <span key={i} style={{ left: 'calc(var(--tl-headw) + (100% - var(--tl-headw)) * ' + (i / 12) + ')' }}>{fmt(t)}</span>)}
+        {ticks.map((t, i) => <span key={i} className={i === 0 ? 'ruler-first' : i === 12 ? 'ruler-last' : ''}
+          style={{ left: i === 0 ? 'calc(var(--tl-headw) + 4px)' : i === 12 ? 'calc(100% - 4px)' : 'calc(var(--tl-headw) + (100% - var(--tl-headw)) * ' + (i / 12) + ')' }}>{fmt(t)}</span>)}
       </div>
       <div className={'tl-lanes' + (tracks.length ? ' has-extra' : '') + (tool === 'hand' ? ' pan' : tool === 'zoom' ? ' zoom' : '')} ref={laneRef} onMouseDown={onDown}>
         {filmstrip.length > 0 && <div className="tl-filmstrip">

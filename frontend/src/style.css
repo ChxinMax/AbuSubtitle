@@ -646,12 +646,9 @@ nav::-webkit-scrollbar-thumb{background:#2c3340;border-radius:3px}
 .studio-obs-url{font:9px/1.5 var(--font-mono);color:var(--studio-blue);background:#0b0e13;border:1px solid var(--studio-line);border-radius:4px;padding:8px;word-break:break-all;user-select:all}
 .studio-bottom{border-top:1px solid var(--studio-line);background:#0e1117;min-height:0}
 .tl{height:100%;display:flex;flex-direction:column}
-.tl-toolbar{height:40px;flex:0 0 40px;display:flex;align-items:center;gap:12px;padding:0 12px;border-bottom:1px solid var(--studio-line);font:12px var(--font-mono);color:var(--studio-text)}
+.tl-toolbar{height:34px;flex:0 0 34px;display:flex;align-items:center;gap:12px;padding:0 12px;border-bottom:1px solid var(--studio-line);font:12px var(--font-mono);color:var(--studio-text)}
 .tl-title{font-family:var(--font-display);font-size:13px;color:var(--studio-text);font-weight:700}
-.tl-tc{display:inline-flex;align-items:baseline;gap:7px;padding:4px 11px;border:1px solid rgba(240,180,41,.42);border-radius:5px;background:#0a0c10;line-height:1;box-shadow:inset 0 0 12px rgba(240,180,41,.06)}
-.tl-tc b{font-size:19px;font-weight:800;letter-spacing:1px;color:var(--studio-accent)}
-.tl-tc i{font-style:normal;font-size:12px;color:var(--studio-muted)}
-.tl-tc em{font-style:normal;font-size:12px;color:var(--studio-text);opacity:.8}
+.tl-tc{font-size:14px;font-weight:700;letter-spacing:.5px;color:var(--studio-accent)}
 .tl-meta{font-size:12px;color:var(--studio-text)}
 .tl-spacer{flex:1}
 .tl-tool{border:1px solid var(--studio-line);border-radius:4px;padding:5px 10px;font-size:11.5px;color:var(--studio-text);background:rgba(255,255,255,.02)}
@@ -698,8 +695,10 @@ nav::-webkit-scrollbar-thumb{background:#2c3340;border-radius:3px}
 .tl-ruler.pan,.tl-lanes.pan{cursor:grab}.tl-lanes.pan:active{cursor:grabbing}
 .tl-ruler.cut{cursor:crosshair}.tl-ruler.txt{cursor:text}
 .tl-ruler.zoom,.tl-lanes.zoom{cursor:zoom-in}
-.tl-ruler{height:20px;flex:0 0 20px;position:relative;border-bottom:1px solid var(--studio-line);cursor:pointer;overflow:hidden}
-.tl-ruler span{position:absolute;top:3px;font:9px var(--font-mono);color:#5d6878;transform:translateX(-50%)}
+.tl-ruler{height:28px;flex:0 0 28px;position:relative;border-bottom:1px solid var(--studio-line);cursor:pointer;overflow:hidden}
+.tl-ruler span{position:absolute;top:6px;font:600 13px var(--font-mono);color:#c3cede;letter-spacing:.3px;transform:translateX(-50%)}
+.tl-ruler span.ruler-first{transform:none}
+.tl-ruler span.ruler-last{transform:translateX(-100%)}
 .tl-lanes{flex:1;min-height:0;position:relative;cursor:pointer;overflow:hidden}
 /* 轨道行之间的水平分隔条：拖动调整轨道行高度（含轨道名列 + 内容区） */
 .tl-row-resizer{position:absolute;left:0;right:0;height:8px;margin-top:-4px;z-index:6;cursor:ns-resize;display:flex;align-items:center}
@@ -1164,7 +1163,7 @@ body{font-size:var(--fs-md);line-height:1.5}
 .tl-title{font-size:13px}
 .tl-meta{font-size:12px}
 .tl-tool{font-size:11.5px;padding:5px 10px}
-.tl-ruler span{font-size:11px}
+.tl-ruler span{font-size:13px}
 .tl-clip{font-size:10.5px;padding:3px 7px}
 .tl-track-label{font-size:11px}
 
