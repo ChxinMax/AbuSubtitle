@@ -374,8 +374,8 @@ function drawSubtitleCanvas(canvas, project, time) {
   }
 }
 
-// 字幕画布编辑层：T 工具激活时叠加在预览画布上，所见即所得新增/点选/移动/缩放字幕
-function CanvasTextLayer({ project, time, cv, track, onCreateAt, onPatchBox, onText }) {
+// 字幕画布编辑层：V（选择）/ T（文字）工具激活时叠加在预览画布上，所见即所得新增/点选/移动/缩放字幕
+function CanvasTextLayer({ project, time, cv, track, tool, onCreateAt, onPatchBox, onText }) {
   const frameRef = React.useRef(null);
   const dragRef = React.useRef(null);             // 拖动实时状态（ref 避免闭包读旧值）
   const [drag, setDrag] = React.useState(null);   // 仅用于渲染 dragging 高亮
@@ -444,6 +444,8 @@ function CanvasTextLayer({ project, time, cv, track, onCreateAt, onPatchBox, onT
     const ny = (e.clientY - fr.top) / Math.max(1, fr.height);
     if (nx < 0 || nx > 1 || ny < 0 || ny > 1) return;
     setEditing(null);
+    // 文字工具在空白处单击新增；选择工具只取消编辑，不误增字幕行
+    if (tool !== 'text') return;
     const id = onCreateAt(+nx.toFixed(4), +ny.toFixed(4));
     // 创建会触发 project 更新与重渲染，延迟一帧再进入编辑态，避免被 null 覆盖
     if (id) setTimeout(() => setEditing({ id, val: '' }), 0);
@@ -452,7 +454,9 @@ function CanvasTextLayer({ project, time, cv, track, onCreateAt, onPatchBox, onT
     if (editing) { onText(editing.id, editing.val); setEditing(null); }
   };
   return <div className="canvas-text-layer" ref={frameRef} onMouseDown={onFrameDown}>
-    <div className="canvas-layer-tip">文字工具：空白单击新增 · 双击改文字 · 拖框移动 · 拖角点缩放文字</div>
+    <div className="canvas-layer-tip">{tool === 'text'
+      ? '文字工具：空白单击新增 · 双击改文字 · 拖框移动 · 拖角点缩放文字'
+      : '选择工具：拖动字幕移动/缩放 · 双击改文字 · 按 T 在空白处新增'}</div>
     {list.map(s => {
       const r = rectOf(s);
       const sc = s.box && typeof s.box === 'object' ? (s.box.scale || 1) : 1;
@@ -472,7 +476,7 @@ function CanvasTextLayer({ project, time, cv, track, onCreateAt, onPatchBox, onT
               onChange={e => setEditing({ ...editing, val: e.target.value })}
               onBlur={commitEdit}
               onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); commitEdit(); } if (e.key === 'Escape') setEditing(null); }} />
-          : <span className="canvas-sub-text" style={{ fontSize: Math.max(12, Math.min(48, 12 * sc)) + 'px' }}>{s.text || '双击输入文字'}</span>}
+          : (!s.text && <span className="canvas-sub-text" style={{ fontSize: Math.max(12, Math.min(48, 12 * sc)) + 'px' }}>双击输入文字</span>)}
         {['lt', 't', 'rt', 'l', 'r', 'lb', 'b', 'rb'].map(k =>
           <span key={k} className={'canvas-handle ' + k} onMouseDown={e => beginDrag(e, s, 'scale')}></span>)}
       </div>;
@@ -1599,11 +1603,11 @@ function Timeline({ subtitles = [], time = 0, duration = 0, onSeek, fps = 30, li
       </div>
       <div className="tl-body">
         <div className="tl-toolrail">
-          <button className={'tl-toolbtn' + (tool === 'select' ? ' on' : '')} title="选择工具 (V)：拖块移动/伸缩" onClick={() => setToolSafe('select')}><TlIcon kind="select" /></button>
+          <button className={'tl-toolbtn' + (tool === 'select' ? ' on' : '')} title="选择工具 (V)：时间轴拖块移动/伸缩；预览点选/拖动/双击改文字" onClick={() => setToolSafe('select')}><TlIcon kind="select" /></button>
           <button className={'tl-toolbtn' + (tool === 'hand' ? ' on' : '')} title="手型工具 (H)：拖动平移视图" onClick={() => setToolSafe('hand')}><TlIcon kind="hand" /></button>
           <button className={'tl-toolbtn' + (tool === 'zoom' ? ' on' : '')} title="缩放工具 (Z)：点击时间轴放大 / Alt+点击缩小" onClick={() => setToolSafe('zoom')}><TlIcon kind="zoom" /></button>
           <button className={'tl-toolbtn' + (tool === 'cut' ? ' on' : '')} title="剃刀工具 (C)：单击块剪断" onClick={() => setToolSafe('cut')}><TlIcon kind="cut" /></button>
-          <button className={'tl-toolbtn' + (tool === 'text' ? ' on' : '')} title="文字工具 (T)：在预览画布点选/新增/编辑字幕" onClick={() => setToolSafe('text')}><TlIcon kind="text" /></button>
+          <button className={'tl-toolbtn' + (tool === 'text' ? ' on' : '')} title="文字工具 (T)：在预览画布空白处单击新增字幕；点选/拖动/双击改文字" onClick={() => setToolSafe('text')}><TlIcon kind="text" /></button>
         </div>
         <div className="tl-track-area" style={{ '--tl-headw': '64px' }}>
       <div className={'tl-ruler' + (tool === 'hand' ? ' pan' : tool === 'cut' ? ' cut' : tool === 'text' ? ' txt' : tool === 'zoom' ? ' zoom' : '')} onClick={seek}>
@@ -4063,8 +4067,8 @@ function Editor() {
         {isVideo && mediaUrl && <video ref={mediaRef} src={mediaUrl} className="stage-video" playsInline
           onError={() => setMediaError('视频素材加载失败，请在左侧重新导入')} />}
         <canvas ref={canvasRef} className="stage-preview"></canvas>
-        {tool === 'text' && p && <CanvasTextLayer project={p} time={time} cv={cv}
-          track={curTrack()} onCreateAt={createSubOnCanvas} onPatchBox={patchSubBox} onText={setSubTextOnCanvas} />}
+        {(tool === 'text' || tool === 'select') && p && <CanvasTextLayer project={p} time={time} cv={cv}
+          track={curTrack()} tool={tool} onCreateAt={createSubOnCanvas} onPatchBox={patchSubBox} onText={setSubTextOnCanvas} />}
         {mediaUrl ? <>
           {showSafe && <div className="stage-safe" style={{ inset: ((100 - safePct) / 2) + '% ' + ((100 - safePct) / 2 * cv.w / cv.h) + '%' }}
             title="安全区：拖动四角调整大小">
