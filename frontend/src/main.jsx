@@ -1618,13 +1618,14 @@ function Dashboard({ go }) {
         <ModeTabs active="" onSelect={(m) => go(m.id === 'live' ? '/live' : '/new?mode=' + m.id)} />
       </section>
 
-      <Projects />
+      <Projects limit={8} />
     </div>
   );
 }
 
 /* ============ 工程库 ============ */
-function Projects() {
+// limit：首页只展示前 N 个工程，其余到工程库查看/打开；工程库页不传 limit，展示全部
+function Projects({ limit }) {
   const { go, openProject, deleteProject } = useContext(AppCtx);
   const [list, setList] = useState([]);
   const [confirmId, setConfirmId] = useState(null);
@@ -1633,26 +1634,34 @@ function Projects() {
     try { await deleteProject(id); setConfirmId(null); setList(await api.projects()); }
     catch (e) { setConfirmId(null); alert('删除失败：' + e.message); }
   };
+  const shown = limit ? list.slice(0, limit) : list;
   return (
     <section className="recent">
       <div className="sec-title">最近工程 <span className="count">{list.length}</span></div>
       {list.length === 0 ? (
         <div className="empty">还没有工程。点「新建项目」或「字幕识别」开始 — 工程会真正保存到本机后端。</div>
       ) : (
-        <div className="proj-list">
-          {list.slice(0, 12).map(p => (
-            <div className="proj-card" key={p.id}>
-              <button className="proj-open" onClick={() => openProject(p.id).then(() => go('/editor'))}>
-                <span className="proj-ico">▤</span>
-                <span className="proj-info"><b>{p.name}</b><small>{p.subtitleCount} 行字幕 · {formatDur(p.duration)}</small></span>
-                <span className="proj-arrow">→</span>
-              </button>
-              {confirmId === p.id
-                ? <span className="proj-del-confirm"><button onClick={() => doDelete(p.id)}>确认删除</button><button onClick={() => setConfirmId(null)}>取消</button></span>
-                : <button className="proj-del" title="删除此工程" onClick={() => setConfirmId(p.id)}>✕</button>}
+        <>
+          <div className="proj-list">
+            {shown.map(p => (
+              <div className="proj-card" key={p.id}>
+                <button className="proj-open" onClick={() => openProject(p.id).then(() => go('/editor'))}>
+                  <span className="proj-ico">▤</span>
+                  <span className="proj-info"><b>{p.name}</b><small>{p.subtitleCount} 行字幕 · {formatDur(p.duration)}</small></span>
+                  <span className="proj-arrow">→</span>
+                </button>
+                {confirmId === p.id
+                  ? <span className="proj-del-confirm"><button onClick={() => doDelete(p.id)}>确认删除</button><button onClick={() => setConfirmId(null)}>取消</button></span>
+                  : <button className="proj-del" title="删除此工程" onClick={() => setConfirmId(p.id)}>✕</button>}
+              </div>
+            ))}
+          </div>
+          {limit && (
+            <div className="proj-more">
+              <button onClick={() => go('/projects')}>更多 <span>›</span></button>
             </div>
-          ))}
-        </div>
+          )}
+        </>
       )}
     </section>
   );
