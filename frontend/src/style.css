@@ -1820,6 +1820,11 @@ body.abusub-resizing-h,body.abusub-resizing-h *{cursor:row-resize!important;user
 .wiz-style-tabs button{position:relative;letter-spacing:.02em;transition:color .14s}
 .wiz-style-tabs button.on{text-shadow:0 0 14px rgba(240,180,41,.35)}
 
+/* 片头/片尾卡片编辑器：分组内的并排勾选项 */
+.card-inline{display:flex;gap:18px;align-items:center;margin:0 0 12px}
+.card-inline .studio-check{margin:0}
+.card-editor .studio-field>span .studio-mini{float:right}
+
 /* 时间轴工具条：工具按钮与分隔线质感 */
 .tl-toolbar{background:linear-gradient(180deg,rgba(255,255,255,.02),transparent)}
 .tl-toolbar button,.tl-toolrail button{transition:border-color .14s,color .14s,background .14s}

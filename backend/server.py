@@ -1619,8 +1619,15 @@ def _match_track_filter(s, flt):
     return False
 
 
-DEFAULT_CARD = {"enabled": False, "text": "", "duration": 3, "fontSize": 64,
-                "color": "#ffffff", "position": "center", "fade": 0.5}
+DEFAULT_CARD = {
+    "enabled": False, "text": "", "duration": 3, "fontSize": 64,
+    "color": "#ffffff", "position": "center", "fade": 0.5,
+    # 行业惯例片头/片尾卡字段（缺省值即旧工程行为，向后兼容）
+    "subtitle": "", "subFontSize": 34, "subColor": "#d8dee9",
+    "fontFamily": "", "bold": True, "italic": False, "letterSpacing": 0,
+    "alignH": "center", "outlineWidth": None, "outlineColor": None, "shadow": 0,
+    "anim": "fade", "bgColor": "", "bgOpacity": 0.55,
+}
 
 
 def card_duration(project):
@@ -1655,7 +1662,8 @@ def card_window(project, which):
 
 
 def card_dialogue(project, which, pw, ph, green=False):
-    """生成片头/片尾 ASS Dialogue 行。居中多行、淡入淡出；与前端 drawCard 对齐。"""
+    """生成片头/片尾 ASS Dialogue：主/副标题分层、独立字体字形、水平+垂直对齐、
+    描边阴影、入场动画、背景遮罩。与前端 drawCard 对齐；返回可能含背景+文字两行。"""
     card, start, end, visible = card_window(project, which)
     if not visible:
         return ""
@@ -1663,19 +1671,66 @@ def card_dialogue(project, which, pw, ph, green=False):
     if not lines:
         return ""
     S = min(pw, ph) / 1080.0
+    st = project.get("style") or {}
     fs = int(round(max(8, _num_or(card.get("fontSize"), 64)) * S))
-    ow = int(round(_num_or((project.get("style") or {}).get("outlineWidth"), 3) * S))
-    outline = _ass_color((project.get("style") or {}).get("outline"), "000000")
+    ow = int(round(_num_or(card.get("outlineWidth"), _num_or(st.get("outlineWidth"), 3)) * S))
+    outline = _ass_color(card.get("outlineColor") or st.get("outline"), "000000")
+    shadow = max(0, int(round(_num_or(card.get("shadow"), 0) * S)))
     color = "&H0044FFFF" if green else _ass_color(card.get("color"), "ffffff")
-    posmap = {"top": 2, "center": 5, "bottom": 8}
-    an = posmap.get(str(card.get("position") or "center"), 5)
-    y = {"top": 0.22, "center": 0.5, "bottom": 0.78}.get(str(card.get("position") or "center"), 0.5)
+    font = normalize_font(card.get("fontFamily") or st.get("fontFamily"), "")
+    bold = "\\b1" if card.get("bold", True) else "\\b0"
+    italic = "\\i1" if card.get("italic") else "\\i0"
+    fsp = int(round(_num_or(card.get("letterSpacing"), 0) * S))
+    posv = str(card.get("position") or "center")
+    posh = str(card.get("alignH") or "center")
+    # ASS \an 是九宫格：top=7/8/9，center=4/5/6，bottom=1/2/3；列=左/中/右
+    an = {"top": 7, "center": 4, "bottom": 1}.get(posv, 4) + {"left": 0, "center": 1, "right": 2}.get(posh, 1)
+    xf = {"left": 0.08, "center": 0.5, "right": 0.92}.get(posh, 0.5)
+    yf = {"top": 0.22, "center": 0.5, "bottom": 0.8}.get(posv, 0.5)
+    px, py = round(pw * xf), round(ph * yf)
     fade = max(0.0, _num_or(card.get("fade"), 0))
-    fad = "\\fad(%d,%d)" % (round(fade * 1000), round(fade * 1000)) if fade > 0 else ""
-    lead = "{\\an%d\\pos(%d,%d)\\fs%d\\bord%d\\3c%s\\1c%s%s}" % (
-        an, round(pw / 2), round(ph * y), fs, ow, outline, color, fad)
+    fadms = int(round(fade * 1000))
+    fad = "\\fad(%d,%d)" % (fadms, fadms) if fade > 0 else ""
+    anim = str(card.get("anim") or "fade")
+    animtag = ""
+    if anim == "zoom" and fadms > 0:
+        animtag = "\\fscx72\\fscy72\\t(0,%d,\\fscx100\\fscy100)" % fadms
+    elif anim == "slide" and fadms > 0:
+        off = int(round(ph * 0.06))
+        animtag = "\\move(%d,%d,%d,%d,0,%d)" % (px, py + off, px, py, fadms)
+    # 单一外层花括号，禁止嵌套（libass 不解析 {\fad(...)} 这种嵌套）
+    tags = ["\\an%d" % an, "\\pos(%d,%d)" % (px, py), "\\fs%d" % fs]
+    if font:
+        tags.append("\\fn%s" % font)
+    tags += [bold, italic]
+    if fsp:
+        tags.append("\\fsp%d" % fsp)
+    tags += ["\\bord%d" % ow, "\\3c%s" % outline, "\\shad%d" % shadow, "\\1c%s" % color]
+    if fad:
+        tags.append(fad)
+    if animtag:
+        tags.append(animtag)
+    lead = "{" + "".join(tags) + "}"
     body = "\\N".join(_ass_escape(x) for x in lines)
-    return "Dialogue: 0,%s,%s,Default,,0,0,0,,%s%s\n" % (_ass_time(start), _ass_time(end), lead, body)
+    # 副标题：主文字后换行，行内 override 切小字/副色（可多行）
+    sub = str(card.get("subtitle") or "").strip()
+    if sub:
+        sfs = int(round(max(8, _num_or(card.get("subFontSize"), 34)) * S))
+        scolor = "&H0044FFFF" if green else _ass_color(card.get("subColor"), "d8dee9")
+        sublines = "\\N".join(_ass_escape(x) for x in re.split(r"\r?\n", sub) if x.strip())
+        body += "\\N{\\fs%d\\1c%s}%s" % (sfs, scolor, sublines)
+    out = "Dialogue: 0,%s,%s,Default,,0,0,0,,%s%s\n" % (_ass_time(start), _ass_time(end), lead, body)
+    # 背景遮罩：先画全屏矩形 Drawing，再叠文字；绿幕导出跳过（避免盖住抠像底）
+    bg = str(card.get("bgColor") or "").strip()
+    if bg and not green:
+        op = _num_or(card.get("bgOpacity"), 0.55)
+        alpha = int(round((1 - max(0.0, min(1.0, op))) * 255))
+        bgtags = ["\\p1", "\\1c%s" % _ass_color(bg, "000000"), "\\alpha&H%02X&" % alpha]
+        if fad:
+            bgtags.append(fad)
+        out = ("Dialogue: 0,%s,%s,Default,,0,0,0,,{%s}m 0 0 l %d 0 l %d %d l 0 %d\n"
+               % (_ass_time(start), _ass_time(end), "".join(bgtags), pw, pw, ph, ph)) + out
+    return out
 
 
 def build_ass(project, green=False):

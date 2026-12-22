@@ -270,34 +270,68 @@ function drawOneTrack(ctx, W, H, S, st, subs, time, excluded, track) {
   return painted;
 }
 
-// 片头/片尾卡片：居中绘制、多行、淡入淡出。与后端 build_ass 的 card_dialogue 对齐。
+// 片头/片尾卡片：主/副标题分层、字体字形、对齐、描边阴影、入场动画、背景遮罩。
+// 与后端 build_ass 的 card_dialogue 对齐（同一份 card 字段）。
 function drawCard(ctx, W, H, S, w, time) {
   const { card, start, end } = w;
   const lines = String(card.text || '').split(/\r?\n/).filter(x => x.trim() !== '');
   if (!lines.length) return;
+  const sublines = String(card.subtitle || '').split(/\r?\n/).filter(x => x.trim() !== '');
   const fs = Math.max(8, (Number(card.fontSize) || 64) * S);
+  const sfs = Math.max(8, (Number(card.subFontSize) || 34) * S);
   const fade = Math.max(0, Number(card.fade) || 0);
+  const anim = card.anim || 'fade';
+  // 淡入淡出基础透明度
   let alpha = 1;
-  if (fade > 0) {
-    alpha = Math.min(1, (time - start) / fade, (end - time) / fade);
-    alpha = Math.max(0, Math.min(1, alpha));
-  }
+  if (fade > 0) alpha = Math.max(0, Math.min(1, (time - start) / fade, (end - time) / fade));
+  // 入场动画叠加：zoom 从 72% 放大，slide 从下方 6% 滑入
+  let scale = 1, slideY = 0;
+  const prog = fade > 0 ? Math.max(0, Math.min(1, (time - start) / fade)) : 1;
+  if (anim === 'zoom') scale = 0.72 + 0.28 * prog;
+  if (anim === 'slide') slideY = H * 0.06 * (1 - prog);
+  // 对齐：左/中/右 + 上/中/下
+  const posv = card.position || 'center', posh = card.alignH || 'center';
+  const xf = posh === 'left' ? 0.08 : posh === 'right' ? 0.92 : 0.5;
+  const yf = posv === 'top' ? 0.22 : posv === 'bottom' ? 0.8 : 0.5;
+  const cx = W * xf, cy = H * yf + slideY;
+  const family = normalizeFont(card.fontFamily || DEFAULT_STYLE.fontFamily || 'sans-serif');
+  const weight = card.bold === false ? 'normal' : 'bold';
+  const style = card.italic ? 'italic ' : '';
+  const owRaw = card.outlineWidth == null || card.outlineWidth === '' ? DEFAULT_STYLE.outlineWidth : Number(card.outlineWidth);
+  const ow = Math.max(0, (Number(owRaw) || 0) * S);
+  const outline = card.outlineColor || DEFAULT_STYLE.outline || '#000';
+  const shadow = Math.max(0, (Number(card.shadow) || 0) * S);
+  const spacing = (Number(card.letterSpacing) || 0) * S;
+
+  const paint = (text, x, y, size, color) => {
+    ctx.font = style + weight + ' ' + size + 'px ' + family;
+    if (ctx.letterSpacing !== undefined) ctx.letterSpacing = spacing + 'px';
+    if (shadow > 0) {
+      ctx.save(); ctx.fillStyle = 'rgba(0,0,0,' + alpha + ')';
+      ctx.fillText(text, x + shadow, y + shadow); ctx.restore();
+    }
+    if (ow > 0) { ctx.lineWidth = ow; ctx.lineJoin = 'round'; ctx.strokeStyle = outline; ctx.strokeText(text, x, y); }
+    ctx.fillStyle = color; ctx.fillText(text, x, y);
+  };
+
   ctx.save();
   ctx.globalAlpha = alpha;
-  ctx.font = 'bold ' + fs + 'px ' + (DEFAULT_STYLE.fontFamily || 'sans-serif');
-  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  const ow = Math.max(1, (DEFAULT_STYLE.outlineWidth || 3) * S);
-  ctx.lineWidth = ow; ctx.lineJoin = 'round'; ctx.strokeStyle = DEFAULT_STYLE.outline || '#000';
+  ctx.textAlign = posh === 'left' ? 'left' : posh === 'right' ? 'right' : 'center';
+  ctx.textBaseline = 'middle';
+  // 背景遮罩：全屏矩形，最底层
+  if (card.bgColor) {
+    ctx.save(); ctx.globalAlpha = alpha * Math.max(0, Math.min(1, Number(card.bgOpacity) || 0));
+    ctx.fillStyle = card.bgColor; ctx.fillRect(0, 0, W, H); ctx.restore();
+  }
+  // 缩放围绕锚点
+  if (scale !== 1) { ctx.translate(cx, cy); ctx.scale(scale, scale); ctx.translate(-cx, -cy); }
   const lh = fs * 1.25;
-  const pos = card.position || 'center';
-  const cyBase = pos === 'top' ? H * 0.22 : pos === 'bottom' ? H * 0.8 : H / 2;
-  const top = cyBase - (lines.length - 1) * lh / 2;
-  lines.forEach((ln, i) => {
-    const y = top + i * lh;
-    if (ow > 0) ctx.strokeText(ln, W / 2, y);
-    ctx.fillStyle = card.color || '#fff';
-    ctx.fillText(ln, W / 2, y);
-  });
+  const top = cy - (lines.length - 1) * lh / 2;
+  lines.forEach((ln, i) => paint(ln, cx, top + i * lh, fs, card.color || '#fff'));
+  if (sublines.length) {
+    const subTop = top + lines.length * lh * 0.92;
+    sublines.forEach((ln, i) => paint(ln, cx, subTop + i * sfs * 1.25, sfs, card.subColor || '#d8dee9'));
+  }
   ctx.restore();
 }
 
@@ -3314,26 +3348,81 @@ function Editor() {
       const card = cardOf(p, which);
       const win = cardWindow(p, which);
       const total = cardDuration(p);
+      const bundled = bundledFonts.length ? bundledFonts : ['思源黑体', '思源宋体 CN'];
+      const isBundled = n => isBundledFont(n, bundled);
+      const fontAll = [...new Set([...FONT_OPTIONS.map(f => f.v), ...(systemFonts.length ? systemFonts : []), ...(card.fontFamily ? [card.fontFamily] : [])])];
+      const fontOpt = n => <option key={n} value={n}>{fontLabel(n)}</option>;
+      const posGrid = [['top','left'],['top','center'],['top','right'],['center','left'],['center','center'],['center','right'],['bottom','left'],['bottom','center'],['bottom','right']];
       return <div className="studio-inspector card-editor">
         <div className="style-group-title">{which === 'intro' ? '片头卡片' : '片尾卡片'}</div>
         <div className="layout-hint">{which === 'intro'
           ? '片头出现在成片最开始，用于放歌名/演唱者等标题文字。预览画布与 ASS/视频导出一致。'
           : '片尾出现在成片结尾，用于放致谢/署名等文字。预览画布与 ASS/视频导出一致。'}</div>
         <label className="studio-check"><input type="checkbox" checked={!!card.enabled} onChange={e => patchCard(which, { enabled: e.target.checked })} /> 启用{which === 'intro' ? '片头' : '片尾'}</label>
-        <label className="studio-field"><span>卡片文字（支持多行，用回车换行）</span>
-          <textarea rows={3} value={card.text} placeholder={which === 'intro' ? '例如：歌名\n演唱者' : '例如：感谢观看'} onChange={e => patchCard(which, { text: e.target.value })} /></label>
+
+        <div className="style-group-title">文字内容</div>
+        <label className="studio-field"><span>主文字（支持多行，用回车换行）</span>
+          <textarea rows={2} value={card.text} placeholder={which === 'intro' ? '例如：歌名' : '例如：感谢观看'} onChange={e => patchCard(which, { text: e.target.value })} /></label>
+        <label className="studio-field"><span>副标题（歌名/演唱者分层，可留空）</span>
+          <textarea rows={2} value={card.subtitle || ''} placeholder="例如：演唱者 · 专辑" onChange={e => patchCard(which, { subtitle: e.target.value })} /></label>
         <div className="studio-field"><span>显示时长 {Number(card.duration).toFixed(1)} 秒</span>
           <input type="range" min="0.5" max="15" step="0.5" value={card.duration} onChange={e => patchCard(which, { duration: +e.target.value })} /></div>
-        <div className="studio-field"><span>字号 {card.fontSize} px</span>
+
+        <div className="style-group-title">字体与排版</div>
+        <label className="studio-field"><span>字体（留空=跟随全片样式）</span>
+          <select value={card.fontFamily || ''} onChange={e => patchCard(which, { fontFamily: e.target.value ? normalizeFont(e.target.value) : '' })}>
+            <option value="">跟随全片样式</option>
+            {fontAll.filter(n => isBundled(n)).length > 0 && <optgroup label="内置字体 · 随工程走（推荐）">{fontAll.filter(n => isBundled(n)).map(fontOpt)}</optgroup>}
+            <optgroup label="本机 / 其它字体">{fontAll.filter(n => !isBundled(n)).map(fontOpt)}</optgroup>
+          </select></label>
+        <div className="studio-field"><span>主字号 {card.fontSize} px</span>
           <input type="range" min="24" max="160" step="2" value={card.fontSize} onChange={e => patchCard(which, { fontSize: +e.target.value })} /></div>
-        <label className="studio-field"><span>文字颜色</span>
+        <div className="studio-field"><span>副标题字号 {card.subFontSize} px</span>
+          <input type="range" min="16" max="120" step="2" value={card.subFontSize} onChange={e => patchCard(which, { subFontSize: +e.target.value })} /></div>
+        <label className="studio-field"><span>主文字颜色</span>
           <input type="color" value={card.color} onChange={e => patchCard(which, { color: e.target.value })} /></label>
-        <label className="studio-field"><span>位置</span>
-          <select value={card.position} onChange={e => patchCard(which, { position: e.target.value })}>
-            <option value="top">上方</option><option value="center">居中</option><option value="bottom">下方</option>
+        <label className="studio-field"><span>副标题颜色</span>
+          <input type="color" value={card.subColor || '#d8dee9'} onChange={e => patchCard(which, { subColor: e.target.value })} /></label>
+        <div className="card-inline">
+          <label className="studio-check"><input type="checkbox" checked={card.bold !== false} onChange={e => patchCard(which, { bold: e.target.checked })} /> 粗体</label>
+          <label className="studio-check"><input type="checkbox" checked={!!card.italic} onChange={e => patchCard(which, { italic: e.target.checked })} /> 斜体</label>
+        </div>
+        <div className="studio-field"><span>字间距 {card.letterSpacing || 0} px</span>
+          <input type="range" min="0" max="20" step="1" value={card.letterSpacing || 0} onChange={e => patchCard(which, { letterSpacing: +e.target.value })} /></div>
+        <div className="studio-field"><span>位置（九宫格）</span><div className="pos-grid">
+          {posGrid.map(([v, h]) => {
+            const on = (card.position || 'center') === v && (card.alignH || 'center') === h;
+            return <button key={v + h} className={on ? 'on' : ''} title={'位置：' + ({ top: '上', center: '中', bottom: '下' })[v] + ' · ' + ({ left: '左', center: '中', right: '右' })[h]}
+              onClick={() => patchCard(which, { position: v, alignH: h })}>{({ top: '上', center: '中', bottom: '下' })[v][0] + ({ left: '左', center: '中', right: '右' })[h][0]}</button>;
+          })}
+        </div></div>
+
+        <div className="style-group-title">描边与阴影</div>
+        <div className="studio-field"><span>描边宽度 {card.outlineWidth == null ? '跟随全片' : card.outlineWidth + ' px'}</span>
+          <input type="range" min="0" max="12" step="1" value={card.outlineWidth == null ? (style.outlineWidth || 3) : card.outlineWidth}
+            onChange={e => patchCard(which, { outlineWidth: +e.target.value })} />
+          {card.outlineWidth != null && <button className="studio-mini" onClick={() => patchCard(which, { outlineWidth: null })}>跟随全片</button>}</div>
+        <label className="studio-field"><span>描边颜色（留空=跟随全片）</span>
+          <input type="color" value={card.outlineColor || style.outline || '#000000'} onChange={e => patchCard(which, { outlineColor: e.target.value })} /></label>
+        <div className="studio-field"><span>阴影 {card.shadow || 0} px</span>
+          <input type="range" min="0" max="12" step="1" value={card.shadow || 0} onChange={e => patchCard(which, { shadow: +e.target.value })} /></div>
+
+        <div className="style-group-title">动画与背景</div>
+        <label className="studio-field"><span>入场动画</span>
+          <select value={card.anim || 'fade'} onChange={e => patchCard(which, { anim: e.target.value })}>
+            <option value="fade">淡入淡出</option><option value="zoom">缩放放大</option>
+            <option value="slide">下方滑入</option><option value="none">无动画</option>
           </select></label>
         <div className="studio-field"><span>淡入淡出 {Number(card.fade).toFixed(1)} 秒</span>
           <input type="range" min="0" max="3" step="0.1" value={card.fade} onChange={e => patchCard(which, { fade: +e.target.value })} /></div>
+        <label className="studio-check"><input type="checkbox" checked={!!card.bgColor} onChange={e => patchCard(which, { bgColor: e.target.checked ? '#000000' : '' })} /> 背景遮罩</label>
+        {!!card.bgColor && <>
+          <label className="studio-field"><span>背景颜色</span>
+            <input type="color" value={card.bgColor} onChange={e => patchCard(which, { bgColor: e.target.value })} /></label>
+          <div className="studio-field"><span>不透明度 {Math.round((Number(card.bgOpacity) || 0.55) * 100)}%</span>
+            <input type="range" min="0.1" max="1" step="0.05" value={card.bgOpacity || 0.55} onChange={e => patchCard(which, { bgOpacity: +e.target.value })} /></div>
+        </>}
+
         <div className="studio-stat"><span>时间窗口</span><b>{win.visible ? `${tc(win.start)} → ${tc(win.end)}` : '未启用'}</b></div>
         {which === 'outro' && <div className="track-hint">片尾从总时长往前推 {Number(card.duration).toFixed(1)} 秒开始；当前工程总时长 {tc(total)}。</div>}
         <button className="studio-wide" onClick={() => { setTime(win.start + 0.01); setPlaying(false); }}>定位到{which === 'intro' ? '片头' : '片尾'}预览</button>

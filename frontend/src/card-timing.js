@@ -4,10 +4,28 @@
 //   - duration 单位为秒；total 为工程总时长（未配置时用字幕结束时间）
 //   - fade 为淡入淡出秒数，两端各占 fade，窗口长度需 > 2*fade 才生效
 //   - enabled=false 或文字为空时不渲染
+//
+// 字段（缺省值即旧工程行为，向后兼容）：
+//   text            主文字，多行用 \n
+//   subtitle        副标题（歌名/演唱者分层），可空
+//   subFontSize     副标题字号
+//   subColor        副标题颜色
+//   fontFamily      卡片字体，空=继承全片 style.fontFamily
+//   bold / italic   字形
+//   letterSpacing   字间距（px，按 1080p 基准）
+//   position        垂直位置 top/center/bottom
+//   alignH          水平对齐 left/center/right
+//   outlineWidth/outlineColor/shadow  独立描边阴影，null=继承全片
+//   anim            入场动画 fade/zoom/slide/none
+//   bgColor/bgOpacity 背景遮罩，bgColor 空=无遮罩；bgOpacity 0~1
 
 export const DEFAULT_INTRO = Object.freeze({
   enabled: false, text: '', duration: 3, fontSize: 64,
-  color: '#ffffff', position: 'center', fade: 0.5
+  color: '#ffffff', position: 'center', fade: 0.5,
+  subtitle: '', subFontSize: 34, subColor: '#d8dee9',
+  fontFamily: '', bold: true, italic: false, letterSpacing: 0,
+  alignH: 'center', outlineWidth: null, outlineColor: null, shadow: 0,
+  anim: 'fade', bgColor: '', bgOpacity: 0.55,
 });
 export const DEFAULT_OUTRO = Object.freeze({ ...DEFAULT_INTRO });
 
