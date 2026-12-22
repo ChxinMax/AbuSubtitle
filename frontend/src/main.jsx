@@ -1114,7 +1114,7 @@ function TlIcon({ kind }) {
   }
 }
 
-function Timeline({ subtitles = [], time = 0, duration = 0, onSeek, fps = 30, live = false, waveform = null, hasAudio = false, onRegion = null, filmstrip = [], onAddTrack = null, tracks = [], activeTrackId = '__main__', selectedId = null, onSelectTrack = null, onClipSelect = null, onClipChange = null, onSylChange = null, onClipCut = null, onClipMove = null, onKaraDelayChange = null, karaDelayDefault = 0, onKaraHoldChange = null, karaHoldDefault = 0, tool = 'select', setTool = null, spectrum = null, meter = 0, seekDisabled = false }) {
+function Timeline({ subtitles = [], time = 0, duration = 0, onSeek, fps = 30, live = false, waveform = null, onRegion = null, filmstrip = [], onAddTrack = null, tracks = [], activeTrackId = '__main__', selectedId = null, onSelectTrack = null, onClipSelect = null, onClipChange = null, onSylChange = null, onClipCut = null, onClipMove = null, onKaraDelayChange = null, karaDelayDefault = 0, onKaraHoldChange = null, karaHoldDefault = 0, tool = 'select', setTool = null, spectrum = null, meter = 0, seekDisabled = false }) {
   const dur = Math.max(1, duration || 0);
   const [drag, setDrag] = React.useState(null);      // 拖拽选区 {a,b}
   const [clipDrag, setClipDrag] = React.useState(null); // 字幕块拖拽预览 {id,trackId,start,end}
@@ -1294,9 +1294,9 @@ function Timeline({ subtitles = [], time = 0, duration = 0, onSeek, fps = 30, li
   };
   const realPeaks = waveform && waveform.peaks && waveform.peaks.length ? waveform.peaks : null;
   const waveDur = waveform && waveform.duration > 0 ? waveform.duration : dur;
-  // 波形条数对齐后端峰值密度：每根约 2~3px，密集细条才是波形观感，而不是宽柱子
+  // 波形条数对齐可视窗像素密度：密集细条才是声波包络，且线性映射保留动态起伏
   // 没有真实峰值就不画波形：未挂载音源时音频轨保持空，绝不伪造锯齿占位
-  const WAVE_BARS = 600;
+  const WAVE_BARS = 1400;
   const bars = realPeaks ? Array.from({ length: WAVE_BARS }, (_, i) => {
     const t = viewStart + viewDur * i / WAVE_BARS;
     if (t > waveDur) return null; // 超出音频实际时长不画，避免尾段被最后一根峰值拉平
@@ -1305,9 +1305,9 @@ function Timeline({ subtitles = [], time = 0, duration = 0, onSeek, fps = 30, li
     const i0 = Math.max(0, Math.min(realPeaks.length - 1, Math.floor(pos)));
     const i1 = Math.min(realPeaks.length - 1, i0 + 1);
     const a = realPeaks[i0], b = realPeaks[i1];
-    // 幂次增强：RMS 峰值小振幅段偏矮，开方后整体更饱满，接近专业软件的实心波形带
     const peak = a + (b - a) * (pos - i0);
-    const h = Math.max(2, Math.pow(peak, 0.72) * 96);
+    // 线性高度映射：不抬高小振幅，静音段贴近中轴、瞬态段冲高，保留真实动态
+    const h = Math.max(1, peak * 100);
     return <i key={i} style={{ height: h + '%' }} />;
   }).filter(Boolean) : [];
   const onDown = (e) => {
@@ -1616,7 +1616,7 @@ function Timeline({ subtitles = [], time = 0, duration = 0, onSeek, fps = 30, li
           })}
         </div>}
         {realPeaks && <div className="tl-wave">{bars}</div>}
-        {(hasAudio || realPeaks) && <div className="tl-audio-label">音频</div>}
+        <div className="tl-audio-label">音频</div>
         <div className="tl-lanes-inner" style={{ transform: 'translateY(' + (-sy) + 'px)' }}>
         <div className={'tl-track-label' + (activeTrackId === '__main__' ? ' on' : '')} style={{ height: rowH + 'px' }} onMouseDown={e => e.stopPropagation()} onClick={() => onSelectTrack && onSelectTrack('__main__')}>主字幕</div>
         <div className={'tl-track' + (clipDrag && clipDrag.targetTrack === '__main__' && clipDrag.trackId !== '__main__' ? ' drop-target' : '')} data-track-id="__main__" style={{ height: rowH + 'px' }} onMouseDown={e => e.stopPropagation()} onClick={() => onSelectTrack && onSelectTrack('__main__')}>
@@ -2170,7 +2170,19 @@ function Editor() {
     const mid = p && p.media && p.media.mediaId;
     if (!mid) { setWaveform(null); return; }
     let alive = true;
-    api.waveform(mid).then(w => { if (alive) setWaveform(w); }).catch(() => { if (alive) setWaveform(null); });
+    api.waveform(mid).then(w => {
+      if (!alive) return;
+      setWaveform(w);
+      // 空工程挂载音频后，时间轴总长跟随音频实际时长，避免只显示默认 60 秒
+      const cur = projRef.current;
+      const wd = w && w.duration;
+      const hasSubs = cur && ((cur.subtitles || []).length > 0 || (cur.tracks || []).some(t => (t.subs || []).length));
+      if (cur && wd > 0 && !hasSubs && (!cur.duration || Math.abs(cur.duration - 60) < 0.01 || cur.duration < wd)) {
+        const next = { ...cur, duration: wd, media: { ...(cur.media || {}), duration: wd } };
+        setProject(next);
+        if (!isDraft) { api.saveProject(next).then(() => setDirty(false)).catch(() => {}); }
+      }
+    }).catch(() => { if (alive) setWaveform(null); });
     return () => { alive = false; };
     // mediaUrl 由上面的 effect 异步设置：首次挂载时为空会导致本 effect 提前 return，
     // 必须把它加入依赖，等音源就绪后重新触发，否则真实波形永远加载不到
@@ -4109,7 +4121,7 @@ function Editor() {
   return <StudioFrame project={p} dirty={dirty} mode={projectMode} onModeChange={switchMode}
     go={go} health={health} left={left} right={right}
     bottom={<Timeline subtitles={p.subtitles || []} time={time} duration={duration} fps={fps}
-      waveform={waveform} hasAudio={!!mediaUrl} filmstrip={filmstrip} onRegion={addSubFromRegion}
+      waveform={waveform} filmstrip={filmstrip} onRegion={addSubFromRegion}
       tracks={(p.tracks || []).map(t => ({ ...t, subs: trackSubs(p, t) }))}
       activeTrackId={activeTrackId} selectedId={editId}
       onSelectTrack={id => { switchTrack(id); }}

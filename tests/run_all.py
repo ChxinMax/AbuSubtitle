@@ -24,6 +24,7 @@ TESTS = [
     ("数据备份与恢复", os.path.join(HERE, "parity", "test_backup.py")),
     ("任务取消与重试", os.path.join(HERE, "parity", "test_task_ops.py")),
     ("片头片尾卡片", os.path.join(HERE, "parity", "test_card_timing.py")),
+    ("音频波形峰值", os.path.join(HERE, "parity", "test_waveform_peaks.py")),
 ]
 
 

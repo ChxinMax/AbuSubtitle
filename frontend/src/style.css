@@ -708,8 +708,9 @@ nav::-webkit-scrollbar-thumb{background:#2c3340;border-radius:3px}
 .tl-row-resizer i{position:relative;width:34px;height:3px;border-radius:2px;background:var(--studio-muted,#9aa5b5);opacity:.35;left:calc(var(--tl-headw,64px)/2);transition:opacity .15s,background .15s}
 .tl-row-resizer:hover:before,.tl-row-resizer:active:before{background:var(--studio-accent,#f0b429)}
 .tl-row-resizer:hover i,.tl-row-resizer:active i{opacity:1;background:var(--studio-accent,#f0b429)}
-/* 波形：600 根细条上下对称展开（以中线为轴），密集连成包络，避免宽柱子观感 */
-.tl-wave{position:absolute;left:var(--tl-headw,64px);right:0;top:2px;height:38px;display:flex;align-items:center;gap:0;pointer-events:none}
+/* 波形：密集细条以中线为轴上下对称展开，线性高度保留真实动态，中轴细线区分上下包络 */
+.tl-wave{position:absolute;left:var(--tl-headw,64px);right:0;top:2px;height:40px;display:flex;align-items:center;gap:0;pointer-events:none}
+.tl-wave::after{content:'';position:absolute;left:0;right:0;top:50%;height:1px;background:rgba(190,255,225,.45);pointer-events:none}
 .tl-wave i{flex:1 1 0;min-width:0;background:#35d99a}
 .tl-audio-label{position:absolute;left:0;top:4px;width:var(--tl-headw,64px);height:34px;display:grid;place-items:center;font-size:10px;color:var(--studio-muted);border-right:1px solid var(--studio-line);background:var(--studio-panel);z-index:2}
 .tl-track-label{position:absolute;left:0;top:44px;width:var(--tl-headw,64px);height:60px;display:grid;place-items:center;font-size:10px;color:var(--studio-muted);border-right:1px solid var(--studio-line);background:var(--studio-panel)}

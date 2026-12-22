@@ -1086,29 +1086,57 @@ WAVE_DIR = os.path.join(BACKEND, "data", "waveform")
 os.makedirs(WAVE_DIR, exist_ok=True)
 
 
+WAVE_VERSION = 2
+
+
 def _pcm_peaks(pcm_bytes, buckets=600):
-    """把 16kHz 单声道 PCM16 按 buckets 分桶，每桶取 RMS 峰值，返回 0..1 列表。"""
+    """把 16kHz 单声道 PCM16 分桶取瞬态包络，返回 0..1 列表。
+
+    每桶取 max(abs) 而非 RMS：保留打击乐瞬态与句间静音，避免固定 600 桶平均后
+    把压缩过的音频抹成一条实心色带。按 99.5 分位数归一化到 0.95，
+    既不让单个尖峰把整体压扁，也不把整段音频顶满波形带。
+    """
     try:
         import numpy as np
-        a = np.frombuffer(pcm_bytes, dtype="<i2").astype(np.float32) / 32768.0
     except Exception:
-        return []
-    if a.size == 0:
-        return []
-    n = max(1, min(buckets, a.size))
-    chunks = np.array_split(a, n)
-    peaks = [float(np.sqrt(np.mean(c * c))) if c.size else 0.0 for c in chunks]
-    mx = max(peaks) or 1.0
-    return [round(min(1.0, p / mx), 4) for p in peaks]
+        np = None
+    if np is not None:
+        a = np.frombuffer(pcm_bytes, dtype="<i2").astype(np.float32) / 32768.0
+        if a.size == 0:
+            return []
+        n = max(1, min(buckets, a.size))
+        chunks = np.array_split(np.abs(a), n)
+        peaks = [float(c.max()) if c.size else 0.0 for c in chunks]
+        ref = float(np.percentile(peaks, 99.5)) or 1.0
+    else:
+        # 无 numpy 时纯标准库降级，保证波形不因可选依赖缺失而整体消失
+        import array
+        a = array.array("h")
+        a.frombytes(pcm_bytes[:len(pcm_bytes) // 2 * 2])
+        if not a:
+            return []
+        n = max(1, min(buckets, len(a)))
+        step = len(a) / n
+        peaks = []
+        for i in range(n):
+            lo = int(i * step)
+            hi = max(lo + 1, min(len(a), int((i + 1) * step)))
+            peaks.append(max(abs(x) for x in a[lo:hi]) / 32768.0)
+        s = sorted(peaks)
+        ref = s[min(len(s) - 1, int(0.995 * (len(s) - 1)))] or 1.0
+    scale = 0.95 / ref
+    return [round(min(1.0, p * scale), 4) for p in peaks]
 
 
 def compute_waveform(src_path, key):
     """从媒体文件生成波形峰值并缓存（key 决定缓存文件名）。返回 {peaks,duration,sr}。"""
-    cache = os.path.join(WAVE_DIR, re.sub(r"[^A-Za-z0-9_-]", "", key)[:120] + ".json")
+    cache = os.path.join(WAVE_DIR, re.sub(r"[^A-Za-z0-9_-]", "", key)[:120] + "_v%d.json" % WAVE_VERSION)
     if os.path.isfile(cache):
         try:
             with open(cache, "r", encoding="utf-8") as f:
-                return json.load(f)
+                data = json.load(f)
+            if data.get("v") == WAVE_VERSION:
+                return data
         except Exception:
             pass
     ff = find_ffmpeg()
@@ -1122,11 +1150,13 @@ def compute_waveform(src_path, key):
         pcm = p.stdout
     except Exception:
         return None
-    peaks = _pcm_peaks(pcm, 600)
+    duration = round(len(pcm) / 2.0 / 16000.0, 3)
+    # 每 0.1 秒一桶，长音频保留瞬态细节；600~4000 桶控制计算量与 JSON 体积
+    buckets = max(600, min(4000, int(round(duration * 10))))
+    peaks = _pcm_peaks(pcm, buckets)
     if not peaks:
         return None
-    duration = round(len(pcm) / 2.0 / 16000.0, 3)
-    out = {"peaks": peaks, "duration": duration, "sr": 16000, "buckets": len(peaks)}
+    out = {"peaks": peaks, "duration": duration, "sr": 16000, "buckets": len(peaks), "v": WAVE_VERSION}
     try:
         tmp = cache + ".tmp"
         with open(tmp, "w", encoding="utf-8") as f:
