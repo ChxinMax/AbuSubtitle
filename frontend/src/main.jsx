@@ -754,8 +754,6 @@ function StudioFrame({ project, dirty, mode, onModeChange, go, health, left, rig
     if (onRename) await onRename(name);
   };
   const [openMenu, setOpenMenu] = useState(null);   // 当前展开的顶级菜单 label
-  const [notice, setNotice] = useState('');         // 居中提示框（替代原生 alert）
-  const noticeAlert = (msg) => setNotice(String(msg));
   const [helpView, setHelpView] = useState(null);   // 诊断弹窗（关于已独立为 /about 页面）
   const [logText, setLogText] = useState('');
   const [logFile, setLogFile] = useState('');
@@ -1973,6 +1971,8 @@ function mapTimeByAnchors(t, anchors) {
 /* ============ 字幕编辑器 ============ */
 function Editor() {
   const { project, go, saveCurrent, setProject, isDraft, discardDraft, health, customTemplates, saveTemplate } = useContext(AppCtx);
+  const [notice, setNotice] = useState('');         // 居中提示框（替代原生 alert）
+  const noticeAlert = (msg) => setNotice(String(msg));
   const [time, setTime] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [editId, setEditId] = useState(null);      // 正在编辑的字幕行 id
