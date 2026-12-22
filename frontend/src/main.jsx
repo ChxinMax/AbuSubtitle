@@ -59,7 +59,8 @@ const NAV = [
     { icon: '≡', label: '任务中心', tone: 'green',  focus: 'tasks' },
   ]},
   { group: '支持', items: [
-    { path: '/help', icon: '?', label: '帮助', tone: 'amber' },
+    { path: '/help',  icon: '?',  label: '帮助',             tone: 'amber' },
+    { path: '/about', icon: 'ⓘ', label: '关于 AbuSubtitle', tone: 'amber' },
   ]},
 ];
 
@@ -621,7 +622,7 @@ function SceneLibrary({ activeId, onApply }) {
 function Shell({ go, children }) {
   const { health, collapsed, setCollapsed, createDraft } = useContext(AppCtx);
   const route = (location.hash || '#/AbuSubtitle').replace(/^#/, '');
-  const active = route === '/about' ? '/help' : '/' + (route.split('/').filter(Boolean)[0] || 'AbuSubtitle');
+  const active = '/' + (route.split('/').filter(Boolean)[0] || 'AbuSubtitle');
   // 「字幕编辑器」是工具入口：点它新建干净的空白工程，而不是恢复最近工程。
   // 继续上次编辑请走「工程库」或首页「最近工程」。
   // help 走帮助弹窗事件；focus 先跳导出中心再滚动定位；blank 新建空白工程。
