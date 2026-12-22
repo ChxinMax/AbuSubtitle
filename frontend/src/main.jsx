@@ -2143,7 +2143,7 @@ function Editor() {
   const [editId, setEditId] = useState(null);      // 正在编辑的字幕行 id
   const [dirty, setDirty] = useState(false);       // 未保存修改标记
   const [inspector, setInspector] = useState('template');
-  const [tplView, setTplView] = useState('layout'); // 模板库子视图：layout 字幕模板 / scene 场景模板
+  const [tplView, setTplView] = useState('layout'); // 模板库子视图：layout 字幕模板 / scene 场景模板 / intro 片头模板 / outro 片尾模板
   const [styleScope, setStyleScope] = useState('main'); // ③样式页作用域：intro 片头 / main 片中字幕 / outro 片尾
   const [activeTrackId, setActiveTrackId] = useState('__main__'); // 当前编辑轨道
   const [tool, setTool] = useState('select');      // 时间轴工具：select / hand / cut / text（画布层共用）
@@ -3777,41 +3777,10 @@ function Editor() {
       const card = cardOf(p, which);
       const win = cardWindow(p, which);
       const total = cardDuration(p);
-      const builtins = CARD_TEMPLATES_BY_WHICH[which];
-      const customs = customTemplates.filter(t => t.type === 'card' && t.which === which)
-        .map(t => ({ ...t, cat: t.card?.image ? 'image' : 'text', _custom: true }));
-      const sameTpl = (t) => Object.keys(t.card).every(k =>
-        k === 'enabled' || k === 'text' || k === 'subtitle' ||
-        String(card[k] ?? '') === String(t.card[k] ?? ''));
-      const activeTpl = [...builtins, ...customs].find(sameTpl);
-      const applyTpl = (tpl, replaceText) => {
-        const next = applyCardTemplate(p, which, tpl, replaceText);
-        setProject(next);
-        setDirty(true);
-        const nw = cardWindow(next, which);
-        if (nw.visible) { setTime((nw.start + nw.end) / 2); setPlaying(false); }
-      };
-      const saveCurrentAsTpl = async () => {
-        const name = window.prompt(`给当前${label}起个模板名：`, (p.name || '我的工程') + ' · ' + label);
-        if (!name) return;
-        try {
-          await saveTemplate({
-            id: 'card-' + Math.random().toString(36).slice(2, 10),
-            type: 'card', which, name: name.slice(0, 40),
-            desc: '我的' + label + '模板', cat: card.image ? 'image' : 'text',
-            sampleText: card.text || '', sampleSubtitle: card.subtitle || '',
-            card: { ...card },
-          });
-          noticeAlert('已保存到系统模板库');
-        } catch (e) { noticeAlert('保存模板失败：' + e.message); }
-      };
       return <div className="studio-inspector card-editor">
-        <div className="style-group-title">{label}模板库</div>
-        <CardTemplateLibrary key={which} which={which} builtins={builtins} customs={customs}
-          activeId={activeTpl?.id || null} replaceText={replaceCardText} onReplaceText={setReplaceCardText}
-          onApply={applyTpl} onSave={saveCurrentAsTpl} />
-
-        <div className="style-group-title">当前{label} · 文字与时间</div>
+        <div className="style-group-title">{label} · 文字与时间</div>
+        <div className="layout-hint">{label}模板库已移至右侧「属性面板 → 模板 → {label}模板」；外观在③「样式 → {label}」段。</div>
+        <button className="studio-wide" onClick={() => { setInspector('template'); setTplView(which); }}>打开{label}模板库 →</button>
         <label className="studio-check"><input type="checkbox" checked={!!card.enabled} onChange={e => patchCard(which, { enabled: e.target.checked })} /> 启用{label}</label>
         <label className="studio-field"><span>主文字（支持多行，用回车换行）</span>
           <textarea rows={2} value={card.text} placeholder={which === 'intro' ? '例如：歌名' : '例如：感谢观看'} onChange={e => patchCard(which, { text: e.target.value })} /></label>
@@ -3839,6 +3808,60 @@ function Editor() {
   const subRow = activeSubs().find(s => s.id === editId)
     || (activeIdx >= 0 ? subList[activeIdx] : null)
     || subList[0] || null;
+  // 片头/片尾模板库视图：统一装在⑤「模板 → 片头模板 / 片尾模板」下，模板库 + 当前文字与时间
+  const renderCardTplView = (which) => {
+    const label = which === 'intro' ? '片头' : '片尾';
+    const card = cardOf(p, which);
+    const win = cardWindow(p, which);
+    const total = cardDuration(p);
+    const builtins = CARD_TEMPLATES_BY_WHICH[which];
+    const customs = customTemplates.filter(t => t.type === 'card' && t.which === which)
+      .map(t => ({ ...t, cat: t.card?.image ? 'image' : 'text', _custom: true }));
+    const sameTpl = (t) => Object.keys(t.card).every(k =>
+      k === 'enabled' || k === 'text' || k === 'subtitle' ||
+      String(card[k] ?? '') === String(t.card[k] ?? ''));
+    const activeTpl = [...builtins, ...customs].find(sameTpl);
+    const applyTpl = (tpl, replaceText) => {
+      const next = applyCardTemplate(p, which, tpl, replaceText);
+      setProject(next);
+      setDirty(true);
+      const nw = cardWindow(next, which);
+      if (nw.visible) { setTime((nw.start + nw.end) / 2); setPlaying(false); }
+    };
+    const saveCurrentAsTpl = async () => {
+      const name = window.prompt(`给当前${label}起个模板名：`, (p.name || '我的工程') + ' · ' + label);
+      if (!name) return;
+      try {
+        await saveTemplate({
+          id: 'card-' + Math.random().toString(36).slice(2, 10),
+          type: 'card', which, name: name.slice(0, 40),
+          desc: '我的' + label + '模板', cat: card.image ? 'image' : 'text',
+          sampleText: card.text || '', sampleSubtitle: card.subtitle || '',
+          card: { ...card },
+        });
+        noticeAlert('已保存到系统模板库');
+      } catch (e) { noticeAlert('保存模板失败：' + e.message); }
+    };
+    return <div className="studio-inspector card-editor">
+      <div className="style-group-title">{label}模板库</div>
+      <CardTemplateLibrary key={which} which={which} builtins={builtins} customs={customs}
+        activeId={activeTpl?.id || null} replaceText={replaceCardText} onReplaceText={setReplaceCardText}
+        onApply={applyTpl} onSave={saveCurrentAsTpl} />
+
+      <div className="style-group-title">当前{label} · 文字与时间</div>
+      <label className="studio-check"><input type="checkbox" checked={!!card.enabled} onChange={e => patchCard(which, { enabled: e.target.checked })} /> 启用{label}</label>
+      <label className="studio-field"><span>主文字（支持多行，用回车换行）</span>
+        <textarea rows={2} value={card.text} placeholder={which === 'intro' ? '例如：歌名' : '例如：感谢观看'} onChange={e => patchCard(which, { text: e.target.value })} /></label>
+      <label className="studio-field"><span>副标题（歌名/演唱者分层，可留空）</span>
+        <textarea rows={2} value={card.subtitle || ''} placeholder="例如：演唱者 · 专辑" onChange={e => patchCard(which, { subtitle: e.target.value })} /></label>
+      <div className="studio-field"><span>显示时长 {Number(card.duration).toFixed(1)} 秒</span>
+        <input type="range" min="0.5" max="15" step="0.5" value={card.duration} onChange={e => patchCard(which, { duration: +e.target.value })} /></div>
+      <button className="studio-wide" onClick={() => { setStyleScope(which); setLeftTab('style'); }}>编辑{label}外观 →</button>
+      <div className="studio-stat"><span>时间窗口</span><b>{win.visible ? `${tc(win.start)} → ${tc(win.end)}` : '未启用'}</b></div>
+      {which === 'outro' && <div className="track-hint">片尾从总时长往前推 {Number(card.duration).toFixed(1)} 秒开始；当前工程总时长 {tc(total)}。</div>}
+      <button className="studio-wide" onClick={() => { setTime((win.start + win.end) / 2); setPlaying(false); }}>定位到{label}预览</button>
+    </div>;
+  };
   const right = <div className="studio-panel">
     <div className="studio-panel-head"><b>属性</b>{toolViewLabel && <span className="studio-panel-head-tag">{toolViewLabel}</span>}</div>
     <div className="studio-tabs">
@@ -3966,10 +3989,14 @@ function Editor() {
       <div className="tpl-view-switch">
         <button className={tplView === 'layout' ? 'on' : ''} onClick={() => setTplView('layout')}>字幕模板</button>
         <button className={tplView === 'scene' ? 'on' : ''} onClick={() => setTplView('scene')}>场景模板</button>
+        <button className={tplView === 'intro' ? 'on' : ''} onClick={() => setTplView('intro')}>片头模板</button>
+        <button className={tplView === 'outro' ? 'on' : ''} onClick={() => setTplView('outro')}>片尾模板</button>
       </div>
-      {tplView === 'scene'
-        ? <SceneLibrary activeId={p.sceneTemplateId} onApply={applyScene} />
-        : <LayoutLibrary activeId={style.effectTemplateId} onApply={applyLayout} onSave={saveAsTemplate} mode={projectMode} />}
+      {tplView === 'intro' || tplView === 'outro'
+        ? renderCardTplView(tplView)
+        : tplView === 'scene'
+          ? <SceneLibrary activeId={p.sceneTemplateId} onApply={applyScene} />
+          : <LayoutLibrary activeId={style.effectTemplateId} onApply={applyLayout} onSave={saveAsTemplate} mode={projectMode} />}
     </div>}
     {inspector === 'sub' && <div className="studio-inspector sub-inspector">
       {!subRow ? <div className="studio-empty">先在时间轴点一段字幕，或在左侧选一行</div> : <>

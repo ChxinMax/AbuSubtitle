@@ -1357,8 +1357,8 @@ body.abusub-resizing-h,body.abusub-resizing-h *{cursor:row-resize!important;user
 .sub-prop-color i{width:22px;height:14px;border-radius:3px;border:1px solid rgba(255,255,255,.2);display:inline-block}
 
 /* 模板库二级切换：排版模板 / 场景模板库 */
-.tpl-view-switch{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;padding:0 0 8px;border-bottom:1px solid var(--studio-line);margin-bottom:8px}
-.tpl-view-switch button{font-size:12px;padding:7px 4px;text-align:center;white-space:nowrap;border-radius:5px;color:var(--studio-muted);background:var(--studio-panel2,#12161c);border:1px solid var(--studio-line)}
+.tpl-view-switch{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;padding:0 0 8px;border-bottom:1px solid var(--studio-line);margin-bottom:8px}
+.tpl-view-switch button{font-size:11px;padding:7px 2px;text-align:center;white-space:nowrap;border-radius:5px;color:var(--studio-muted);background:var(--studio-panel2,#12161c);border:1px solid var(--studio-line)}
 .tpl-view-switch button:hover{color:var(--studio-text)}
 .tpl-view-switch button.on{color:var(--studio-accent);background:rgba(240,180,41,.1);border-color:rgba(240,180,41,.45)}
 .style-scope-tabs{grid-template-columns:repeat(3,minmax(0,1fr))}
