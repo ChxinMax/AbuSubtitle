@@ -918,8 +918,8 @@ function StudioFrame({ project, dirty, mode, onModeChange, go, health, left, rig
       '-',
       // 系统运维四件套：自检 → 队列 → 数据，与左侧导航「系统运维」组对齐
       ['系统诊断', 'help:diagnostics'],
-      ['任务中心（队列 / 重试）', 'focus:tasks'],
-      ['数据备份与恢复', 'focus:backup'],
+      ['任务中心', 'focus:tasks'],
+      ['数据备份', 'focus:backup'],
     ] },
     { label: '帮助', items: [
       ...(onEditAction ? [['键盘快捷键', 'act:shortcuts'], '-'] : []),
