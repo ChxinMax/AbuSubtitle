@@ -14,6 +14,9 @@ node_modules/
 # ===== 运行期数据（工程/媒体/导出/版本/任务/日志/波形/live 等动态生成）=====
 backend/data/
 
+# ===== 整包封装产物（本地分发用，不入库）=====
+dist-package/
+
 # ===== 浏览器调试 profile 与临时产物 =====
 backend/data/tmp/
 cdp-profile/

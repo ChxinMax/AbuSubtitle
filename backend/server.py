@@ -534,8 +534,16 @@ def diagnostics():
     except Exception:
         disk = {}
     react_index = os.path.isfile(os.path.join(ROOT, "dist", "index.html"))
+    portable_py = os.path.realpath(os.path.join(ROOT, "runtime", "python", "python.exe"))
+    if os.path.isfile(portable_py) and os.path.realpath(sys.executable).lower() == portable_py.lower():
+        runtime_source = "内置便携运行时（免安装）"
+    elif os.path.basename(os.path.dirname(os.path.dirname(sys.executable))).lower() == ".venv":
+        runtime_source = "项目虚拟环境（.venv）"
+    else:
+        runtime_source = "系统 Python"
     return {
         "ok": True, "service": "AbuSubtitleStation", "build": BUILD,
+        "runtimeSource": runtime_source,
         "schemaVersion": SCHEMA_VERSION,
         "python": sys.version.split()[0], "platform": sys.platform,
         "gpu": device, "gpuDetail": detail,

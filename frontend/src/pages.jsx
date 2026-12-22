@@ -675,6 +675,7 @@ export function DiagnosticsPage() {
           ])}
           {rows([
             ['项目目录', info.projectRoot || '—'],
+            ['运行环境', info.runtimeSource || '—'],
             ['ffmpeg', info.ffmpegReady ? '可用' : '未找到', info.ffmpegReady ? 'ok-text' : 'err-text'],
             ['ffmpeg 来源', info.ffmpegSource || '—'],
             ['ffmpeg 路径', info.ffmpeg || '—'],

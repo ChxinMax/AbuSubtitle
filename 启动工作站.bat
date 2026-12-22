@@ -9,7 +9,9 @@ echo   React 前端 + Python 后端 + GPU 推理
 echo ============================================================
 echo.
 
+set "PORTABLE=%~dp0runtime\python\python.exe"
 set "PY=%~dp0backend\.venv\Scripts\python.exe"
+if exist "%PORTABLE%" set "PY=%PORTABLE%"
 set "SRV=%~dp0backend\server.py"
 set "PORT=18764"
 set "URL=http://localhost:%PORT%/#/AbuSubtitle"
@@ -19,6 +21,11 @@ powershell -nop -c "try{$r=Invoke-WebRequest -Uri 'http://127.0.0.1:%PORT%/api/h
 if not errorlevel 1 (
   echo [检测] 工作站服务已在运行，直接打开浏览器。
   goto :OPEN
+)
+
+if exist "%PORTABLE%" (
+  echo [环境] 使用内置便携 Python 运行时，无需安装或重建环境。
+  goto :PORT_OK
 )
 
 if not exist "%PY%" (
@@ -33,6 +40,8 @@ if not exist "%PY%" (
     if errorlevel 1 goto :fallback
   )
 )
+
+:PORT_OK
 
 rem 端口被占用但服务不健康：清理占用进程后重启（排除 PID 0/4 系统进程）
 for /f "tokens=5" %%P in ('netstat -ano ^| findstr /r /c:":%PORT% .*LISTENING"') do (
