@@ -34,7 +34,7 @@
     return {
       format: 'abusub.words',
       version: 1,
-      generator: '工业级字幕工作站 V1.0',
+      generator: 'AbuSubtitle 工业级字幕工作站 V1.0',
       meta: {
         name: p.name || '未命名工程',
         language: 'zh-CN',
@@ -143,7 +143,7 @@
 
   /* ---------------- LRC ---------------- */
   F.toLRC = function (p, enhanced) {
-    var out = ['[ti:' + String(p.name).replace(/[\[\]]/g, '') + ']', '[ar:工业级字幕工作站 V1.0]', '[offset:0]', ''];
+    var out = ['[ti:' + String(p.name).replace(/[\[\]]/g, '') + ']', '[ar:AbuSubtitle 工业级字幕工作站 V1.0]', '[offset:0]', ''];
     p.subtitles.forEach(function (s) {
       if (enhanced && s.syllables.length) {
         var body = '';
@@ -185,7 +185,7 @@
 
   /* ---------------- KSC（兼容词级分隔） ---------------- */
   F.toKSC = function (p) {
-    var out = ['[General]', 'Title=' + p.name, 'Creator=工业级字幕工作站 V1.0', 'LyricsType=0', '', '[Lyrics]'];
+    var out = ['[General]', 'Title=' + p.name, 'Creator=AbuSubtitle 工业级字幕工作站 V1.0', 'LyricsType=0', '', '[Lyrics]'];
     p.subtitles.forEach(function (s) {
       var words = wordsOf(s);
       var line = '[' + lrcTime(s.start) + ']' + words.map(function (w) {

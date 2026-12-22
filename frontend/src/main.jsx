@@ -15,9 +15,11 @@ import { fmt, formatDur, isPunched } from './helpers.js';
 import { QCPage, BilingualPage, ReviewPage, ExportCenter, TaskCenterPage, BackupPage, DiagnosticsPage } from './pages.jsx';
 
 /* ============ 产品标识（全系统单一真源）============ */
+const APP_BRAND = 'AbuSubtitle';
 const APP_NAME = '工业级字幕工作站';
 const APP_VERSION = 'V1.0';
 const APP_TITLE = APP_NAME + ' ' + APP_VERSION;
+const APP_FULL = APP_BRAND + ' ' + APP_TITLE;
 
 /* ============ hash 路由 ============ */
 // hash 形如 #/new?mode=media：拆出 path 供路由匹配，query 供页面读取
@@ -66,7 +68,7 @@ const NAV = [
   ]},
   { group: '支持', items: [
     { path: '/help',  icon: '?',  label: '帮助',             tone: 'amber' },
-    { path: '/about', icon: 'ⓘ', label: '关于工业级字幕工作站', tone: 'amber' },
+    { path: '/about', icon: 'ⓘ', label: '关于 AbuSubtitle', tone: 'amber' },
   ]},
 ];
 
@@ -986,7 +988,7 @@ function StudioFrame({ project, dirty, mode, onModeChange, go, health, left, rig
       ['使用帮助', '/help'],
       ...(onEditAction ? [['键盘快捷键', 'act:shortcuts']] : []),
       '-',
-      ['关于工业级字幕工作站', '/about'],
+      ['关于 AbuSubtitle', '/about'],
     ] },
   ];
   return (
@@ -995,7 +997,7 @@ function StudioFrame({ project, dirty, mode, onModeChange, go, health, left, rig
       <header className="studio-top">
         <div className="studio-brand" onClick={() => go('/AbuSubtitle')} title="返回首页">
           <span className="studio-logo">A</span>
-          <span className="studio-brand-name">{APP_NAME}<em>{APP_VERSION}</em></span>
+          <span className="studio-brand-name">{APP_BRAND}<em>{APP_VERSION}</em></span>
         </div>
         <div className="studio-mode-badge-wrap" ref={modeRef}>
           <button className="studio-mode-badge" title="当前项目模式 · 点击切换" onClick={() => setModeMenu(v => !v)}>
@@ -1785,7 +1787,7 @@ function Dashboard({ go }) {
     <div className="page dash">
       {/* 顶部：品牌 + 实时状态条 */}
       <div className="hero dash-hero">
-        <div className="hero-badge">{APP_NAME} · {APP_VERSION}</div>
+        <div className="hero-badge">ABUSUBTITLE STATION · 工业级 {APP_VERSION}</div>
         <h1>工业级字幕<span>工作站</span></h1>
         <p>逐字时间轴 · 本机离线推理 · 编辑与成片像素级一致 — 为交付而生的工业级字幕工作站</p>
         <div className="hero-actions">
@@ -1813,8 +1815,8 @@ function Dashboard({ go }) {
 
       <Projects limit={8} />
       <div className="dash-foot">
-        <span>{APP_TITLE} · 本机离线推理</span>
-        <button onClick={() => go('/about')}>关于工业级字幕工作站</button>
+        <span>{APP_FULL} · 本机离线推理</span>
+        <button onClick={() => go('/about')}>关于 AbuSubtitle</button>
       </div>
     </div>
   );
@@ -5119,7 +5121,7 @@ const HELP_SECTIONS = [
 function HelpCenter({ go }) {
   const jump = (id) => { const el = document.getElementById('help-' + id); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
   return <div className="page help-page">
-    <div className="page-head"><h2>帮助中心</h2><p>{APP_TITLE} · 本机 GPU 推理 · 工程保存在本机</p></div>
+    <div className="page-head"><h2>帮助中心</h2><p>{APP_FULL} · 本机 GPU 推理 · 工程保存在本机</p></div>
     <div className="help-hero panel">
       <div className="help-hero-title">把文本变成有时间的字幕，再送到画面上。</div>
       <div className="help-hero-sub">下面是从零到成片的路径与菜单说明。需要逐键对照？看键盘快捷键。</div>
@@ -5153,7 +5155,8 @@ function AboutPage({ go }) {
       .catch(e => setInfo({ error: e.message }));
   }, []);
   const rows = [
-    ['应用版本', APP_TITLE],
+    ['品牌标识', APP_BRAND],
+    ['应用版本', APP_FULL],
     ['服务标识', info?.service || 'AbuSubtitleStation'],
     ['构建号', info?.build || '—'],
     ['推理模式', info?.engineMode || info?.asrMode || '—'],
@@ -5161,10 +5164,10 @@ function AboutPage({ go }) {
     ['引擎状态', info?.engine || '—'],
   ];
   return <div className="page help-page">
-    <div className="page-head"><h2>关于工业级字幕工作站</h2><p>工业级字幕工作站 · 本机离线推理 · 工程保存在本机</p></div>
+    <div className="page-head"><h2>关于 AbuSubtitle</h2><p>{APP_TITLE} · 本机离线推理 · 工程保存在本机</p></div>
     <div className="help-hero panel">
       <div className="help-hero-title">把文本变成有时间的字幕，再送到画面上。</div>
-      <div className="help-hero-sub">{APP_TITLE} · React 前端 + Python 后端 + GPU 推理。工程保存在本机后端，AI 识别走本机 GPU。</div>
+      <div className="help-hero-sub">{APP_FULL} · React 前端 + Python 后端 + GPU 推理。工程保存在本机后端，AI 识别走本机 GPU。</div>
       <div className="help-hero-actions">
         <button onClick={() => go('/help')}>使用帮助</button>
         <button onClick={() => go('/editor')}>打开字幕编辑器</button>

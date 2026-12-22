@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-工业级字幕工作站 V1.0 · 本地工作站服务（零 Web 框架，仅 Python 标准库）
+AbuSubtitle · 工业级字幕工作站 V1.0 · 本地工作站服务（零 Web 框架，仅 Python 标准库）
 
 设计参照 AbuMusicStudio / AbuDramaStudio 已验证的成熟骨架：
   - 真后端：工程库落盘 + 媒体管理 + 推理 API，不再依赖浏览器 localStorage
@@ -251,9 +251,11 @@ def ffmpeg_source(ff):
 HOST = "127.0.0.1"
 PORT = int(os.environ.get("ABSUB_PORT", "18764"))
 BUILD = hashlib.sha1((time.strftime("%Y%m%d%H%M%S") + str(os.getpid())).encode()).hexdigest()[:10]
+APP_BRAND = "AbuSubtitle"
 APP_NAME = "工业级字幕工作站"
 APP_VERSION = "V1.0"
 APP_TITLE = APP_NAME + " " + APP_VERSION
+APP_FULL = APP_BRAND + " " + APP_TITLE
 APP_TOKEN = secrets.token_hex(24)
 
 # 静态资源白名单目录（不暴露 backend/data、.venv、.git 等）
@@ -461,7 +463,7 @@ def backup_create(scope="projects"):
                     except OSError:
                         continue
         z.writestr("manifest.json", json.dumps({
-            "generator": APP_TITLE, "scope": scope,
+            "generator": APP_FULL, "scope": scope,
             "createdAt": int(time.time() * 1000), "schemaVersion": SCHEMA_VERSION,
             "dirs": BACKUP_SCOPES[scope],
         }, ensure_ascii=False, indent=2))
@@ -545,7 +547,7 @@ def diagnostics():
     else:
         runtime_source = "系统 Python"
     return {
-        "ok": True, "service": "AbuSubtitleStation", "appName": APP_NAME, "appVersion": APP_VERSION, "appTitle": APP_TITLE, "build": BUILD,
+        "ok": True, "service": "AbuSubtitleStation", "appBrand": APP_BRAND, "appName": APP_NAME, "appVersion": APP_VERSION, "appTitle": APP_FULL, "build": BUILD,
         "runtimeSource": runtime_source,
         "schemaVersion": SCHEMA_VERSION,
         "python": sys.version.split()[0], "platform": sys.platform,
@@ -4071,7 +4073,7 @@ class Handler(BaseHTTPRequestHandler):
 
 def main():
     print("=" * 56)
-    print(APP_TITLE + " · 本地工作站服务")
+    print(APP_FULL + " · 本地工作站服务")
     print("=" * 56)
     device, detail = detect_device()
     print("GPU 探测: %s (%s)" % (device, detail))
