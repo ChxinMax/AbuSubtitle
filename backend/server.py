@@ -29,6 +29,7 @@ AbuSubtitle Station · 本地工作站服务（零 Web 框架，仅 Python 标�
   GET  /api/export/download?file= -> 下载成片
   POST /api/export/batch        -> {projectId} -> 打包所有字幕格式为 zip
   POST /api/export/subtitle     -> {project|projectId, format} -> 后端单一真源导出字幕文本
+  POST /api/format/parse        -> {filename, text} -> 后端单一真源解析字幕文本为统一行结构
   POST /api/qc/check            -> {project|projectId, rules} -> 后端 QC 检查 + 报告
   GET  /api/project/versions?id=  -> 工程版本历史
   POST /api/project/version/restore -> {id, version} -> 回滚到指定版本
@@ -3091,6 +3092,21 @@ class Handler(BaseHTTPRequestHandler):
                             "downloadName": base + "." + meta["ext"]})
             except Exception as e:
                 self._err(400, "字幕渲染失败：" + str(e)[:300])
+            return
+
+        if path == "/api/format/parse":
+            raw = self._body()
+            try:
+                body = json.loads(raw.decode("utf-8")) if raw else {}
+            except Exception:
+                self._err(400, "bad json"); return
+            filename = str(body.get("filename") or "subtitle.srt")
+            text = str(body.get("text") or "")
+            try:
+                rows = format_engine.parse(filename, text, body.get("fps") or 30)
+                self._json({"ok": True, "rows": rows, "count": len(rows), "filename": filename})
+            except Exception as e:
+                self._err(400, "字幕解析失败：" + str(e)[:300])
             return
 
         if path == "/api/qc/check":

@@ -2489,19 +2489,27 @@ function Editor() {
   const stickerFileRef = React.useRef(null);
   const mediaImportRef = React.useRef(null);
   const subtitleImportRef = React.useRef(null);
-  // 文件 > 导入字幕文件：复用 parseAny（保留 ASS 卡拉OK / 词级时间戳），再回写当前轨
+  // 文件 > 导入字幕文件：优先走后端单一真源（自产格式全部可回读），旧 parseAny 仅离线降级兜底
   const importSubtitleFile = async (file) => {
     if (!file) return;
     try {
       const txt = await file.text();
-      let rows = [];
-      const parseAny = window.ABS?.Formats?.parseAny;
-      if (parseAny) rows = parseAny(file.name, txt) || [];
+      let rows = [], source = '';
+      try {
+        rows = await api.parseSubtitle(file.name, txt, fps || 30);
+        if (rows.length) source = '后端引擎';
+      } catch (e) { /* 后端不可用/不支持：落到前端降级 */ }
+      if (!rows.length) {
+        const parseAny = window.ABS?.Formats?.parseAny;
+        if (parseAny) rows = parseAny(file.name, txt) || [];
+        source = '本地引擎';
+      }
       if (!rows.length) rows = parseSubtitleText(txt, duration);
-      if (!rows.length) { setLyricMsg('未能从文件中解析出字幕'); return; }
+      if (!rows.length) { setLyricMsg('未能从文件中解析出字幕：' + file.name); return; }
       patchSubs(() => rows, true);
       setWordRowId(rows[0].id); setTime(0); setPlaying(false);
-      setLyricMsg('已导入字幕文件 ' + file.name + ' · ' + rows.length + ' 行（保留原时间码与逐字时间戳）');
+      setLyricMsg('已导入字幕文件 ' + file.name + ' · ' + rows.length + ' 行（' + (source || '本地解析')
+        + '，保留原时间码与逐字时间戳）');
     } catch (e) { setLyricMsg('字幕文件解析失败：' + (e.message || e)); }
   };
   const handleEditAction = (act) => {
@@ -3851,7 +3859,7 @@ function Editor() {
       onChange={e => { uploadSticker(e.target.files[0]); e.target.value = ''; }} />
     <input ref={mediaImportRef} type="file" accept="audio/*,video/*" hidden
       onChange={e => { bindLocalMedia(e.target.files[0] || null); e.target.value = ''; }} />
-    <input ref={subtitleImportRef} type="file" accept=".srt,.vtt,.ass,.ssa,.lrc,.ksc,.ttml,.dfxp,.imsc,.xml,.json,.txt,.sbv,.smi,.sub" hidden
+    <input ref={subtitleImportRef} type="file" accept=".srt,.vtt,.ass,.ssa,.lrc,.ksc,.ttml,.dfxp,.imsc,.xml,.json,.txt,.sbv,.smi,.sub,.scc,.edl,.fcpxml" hidden
       onChange={e => { importSubtitleFile(e.target.files[0] || null); e.target.value = ''; }} />
     <div ref={stageCanvasRef} className={'stage-canvas' + (dragOver ? ' dragging' : '') + (!mediaUrl ? ' empty' : '')}
       onWheel={onStageWheel}
@@ -4085,7 +4093,7 @@ function NewProject() {
     setFxPresetId(cur => (cur && !allowed.includes(FX_BY_ID[cur]?.cat)) ? '' : cur);
   }, [mainMode]);
 
-  const SUB_FILE_RE = /\.(ass|ssa|srt|vtt|json|lrc|ksc|ttml|dfxp|imsc|xml|txt|sbv|smi|sub)$/i;
+  const SUB_FILE_RE = /\.(ass|ssa|srt|vtt|json|lrc|ksc|ttml|dfxp|imsc|xml|txt|sbv|smi|sub|scc|edl|fcpxml)$/i;
   const pickMaterial = async (f) => {
     if (!f) { setMediaFile(null); setMediaUrl(''); setLyricFile(null); setSubs([]); setDuration(0); setError(''); return; }
     if (!name) setName(f.name.replace(/\.[^.]+$/, ''));
@@ -4198,7 +4206,7 @@ function NewProject() {
           <p className="wdesc">音视频用于自动打点，字幕文件直接解析导入（系统导出的格式都能回导）。文件在本机处理，不会上传外网。</p>
           <label className="field"><span>工程名称</span><input value={name} onChange={e => setName(e.target.value)} placeholder="输入工程名称" /></label>
           <label className="field"><span>音频 / 视频 / ASS / SRT / VTT / JSON / LRC / KSC / TTML 文件</span>
-            <input type="file" accept="audio/*,video/*,.ass,.ssa,.srt,.vtt,.json,.lrc,.ksc,.ttml,.dfxp,.imsc,.xml,.txt,.sbv,.smi,.sub" onChange={e => pickMaterial(e.target.files[0] || null)} />
+            <input type="file" accept="audio/*,video/*,.ass,.ssa,.srt,.vtt,.json,.lrc,.ksc,.ttml,.dfxp,.imsc,.xml,.txt,.sbv,.smi,.sub,.scc,.edl,.fcpxml" onChange={e => pickMaterial(e.target.files[0] || null)} />
           </label>
           <div className="field"><span>画布规格（竖屏短视频 / 横屏影视 / 方屏社交）</span>
             <div className="style-grid">
@@ -4236,21 +4244,24 @@ function NewProject() {
             <textarea value={lyricText} onChange={e => setLyricText(e.target.value)} rows={8} placeholder={'第一行文本\n第二行文本\n\n或粘贴 SRT：\n00:00:00,000 --> 00:00:03,000\n字幕内容\n\n也支持粘贴 ASS / VTT / LRC / TTML 全文'} />
           </label>}
           {lyricMode === 'file' && <label className="field"><span>字幕文件（系统导出的格式都能回导，含 ASS 卡拉OK 与词级时间戳）</span>
-            <input type="file" accept=".srt,.vtt,.ass,.ssa,.lrc,.ksc,.ttml,.dfxp,.imsc,.xml,.json,.txt,.sbv,.smi,.sub" onChange={async e => {
+            <input type="file" accept=".srt,.vtt,.ass,.ssa,.lrc,.ksc,.ttml,.dfxp,.imsc,.xml,.json,.txt,.sbv,.smi,.sub,.scc,.edl,.fcpxml" onChange={async e => {
               const f = e.target.files[0] || null;
               setLyricFile(f); setError('');
               if (!f) { setSubs([]); return; }
               try {
                 const txt = await f.text();
                 let lines = [];
-                const parseAny = window.ABS?.Formats?.parseAny;
-                if (parseAny) lines = parseAny(f.name, txt) || [];
+                try { lines = await api.parseSubtitle(f.name, txt, 30); } catch (err) { /* 离线降级 */ }
+                if (!lines.length) {
+                  const parseAny = window.ABS?.Formats?.parseAny;
+                  if (parseAny) lines = parseAny(f.name, txt) || [];
+                }
                 if (!lines.length) lines = parseSubtitleText(txt, duration);
                 setSubs(lines);
                 if (!duration) setDuration(Math.max(0, ...lines.map(l => l.end), 0));
               } catch (err) { setError('字幕文件解析失败：' + (err.message || err)); }
             }} />
-            <small className="field-hint">支持 ASS / SSA / SRT / VTT / LRC / KSC / TTML / 词级 JSON / TXT 等；ASS 的卡拉OK逐字时间戳、词级 JSON 的逐词时间戳都会完整还原。</small>
+            <small className="field-hint">支持 ASS / SSA / SRT / VTT / LRC / KSC / TTML / 词级 JSON / SCC / EDL / FCPXML / TXT 等；系统导出的字幕格式都能回导，卡拉OK逐字与词级时间戳完整还原。</small>
             {lyricFile && subs.length > 0 && <div className="alert ok" style={{ marginTop: 8 }}>已加载：{lyricFile.name} · {subs.length} 行</div>}
           </label>}
         </>}

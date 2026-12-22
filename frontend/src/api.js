@@ -99,6 +99,11 @@ export const api = {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ project, format })
   }),
+  // 后端单一真源解析：字幕文件 -> 统一行结构（自产格式全部可回读）
+  parseSubtitle: (filename, text, fps) => req('/api/format/parse', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ filename, text, fps: fps || 30 })
+  }).then(r => r.rows || []),
   qcCheck: (project, rules) => req('/api/qc/check', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ project, rules: rules || null })
