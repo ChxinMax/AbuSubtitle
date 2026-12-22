@@ -1870,6 +1870,30 @@ body.abusub-resizing-h,body.abusub-resizing-h *{cursor:row-resize!important;user
 .ok-text{color:#35d99a}
 .err-text{color:#ef6b6b}
 
+/* 系统诊断（独立页面：链路检查卡 / 运行信息两栏 / 队列统计） */
+.diag-checks{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.diag-check{display:flex;align-items:center;gap:10px;padding:12px 14px;border:1px solid var(--border);border-radius:8px;background:var(--card)}
+.diag-check-mark{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;flex:none;border-radius:50%;font-size:14px;font-weight:700}
+.diag-check.ok .diag-check-mark{background:rgba(53,217,154,.18);color:#35d99a}
+.diag-check.bad .diag-check-mark{background:rgba(230,80,80,.18);color:#ef6b6b}
+.diag-check b{display:block;font-size:13px}
+.diag-check small{display:block;margin-top:2px;font-size:11px;color:var(--muted)}
+.diag-grid{display:grid;grid-template-columns:1fr 1fr;gap:24px}
+.diag-rows{display:flex;flex-direction:column;min-width:0}
+.diag-row{display:flex;align-items:baseline;justify-content:space-between;gap:14px;padding:8px 0;border-bottom:1px solid var(--border);font-size:12px}
+.diag-row:last-child{border-bottom:0}
+.diag-row span{color:var(--muted);flex:none}
+.diag-row b{font-family:var(--font-mono,monospace);font-weight:500;text-align:right;overflow-wrap:anywhere}
+.diag-queue{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px}
+.diag-queue-cell{display:flex;flex-direction:column;gap:4px;padding:10px 14px;border:1px solid var(--border);border-radius:6px;background:var(--card)}
+.diag-queue-cell span{font-size:11px;color:var(--muted)}
+.diag-queue-cell b{font-size:18px;font-variant-numeric:tabular-nums}
+@media(max-width:900px){
+  .diag-checks{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .diag-grid{grid-template-columns:1fr}
+  .diag-queue{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+
 /* ============================================================
    工作台首页重设计 · 工业专业工具风
    ============================================================ */

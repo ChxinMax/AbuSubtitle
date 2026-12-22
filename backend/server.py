@@ -521,6 +521,7 @@ def diagnostics():
         "schemaVersion": SCHEMA_VERSION,
         "python": sys.version.split()[0], "platform": sys.platform,
         "gpu": device, "gpuDetail": detail,
+        "disk": disk,
         "engine": _engine_state["status"], "engineMode": _engine_state["mode"],
         "ffmpeg": ff, "ffmpegReady": bool(ff),
         "models": available_models(), "activeModel": _active_model,

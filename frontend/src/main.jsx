@@ -12,7 +12,7 @@ import { DEFAULT_INTRO, DEFAULT_OUTRO, cardOf, cardDuration, cardWindow, cardVis
 import './style.css';
 import { AppCtx } from './app-context.js';
 import { fmt, formatDur, isPunched } from './helpers.js';
-import { QCPage, BilingualPage, ReviewPage, ExportCenter, TaskCenterPage, BackupPage } from './pages.jsx';
+import { QCPage, BilingualPage, ReviewPage, ExportCenter, TaskCenterPage, BackupPage, DiagnosticsPage } from './pages.jsx';
 
 /* ============ hash 路由 ============ */
 // hash 形如 #/new?mode=media：拆出 path 供路由匹配，query 供页面读取
@@ -35,7 +35,7 @@ function useHashRoute() {
   return [route, go];
 }
 
-// 侧边栏导航：tone 决定图标色调，tag 是右侧小标签，help 触发帮助弹窗，focus 跳导出中心并定位区块
+// 侧边栏导航：tone 决定图标色调，tag 是右侧小标签，blank 新建空白工程
 const NAV = [
   { group: '创作中心', items: [
     { path: '/AbuSubtitle', icon: '⌂', label: '工作台首页', tone: 'amber' },
@@ -55,7 +55,7 @@ const NAV = [
     { path: '/output', icon: '◉', label: '输出窗口 / OBS', tone: 'blue' },
   ]},
   { group: '系统运维', items: [
-    { icon: '◈', label: '系统诊断', tone: 'cyan',   help: 'diagnostics' },
+    { path: '/diagnostics', icon: '◈', label: '系统诊断', tone: 'cyan' },
     { icon: '⛃', label: '数据备份', tone: 'violet', path: '/backup' },
     { icon: '≡', label: '任务中心', tone: 'green',  path: '/tasks' },
   ]},
@@ -718,9 +718,8 @@ function Shell({ go, children }) {
   const active = '/' + (route.split('/').filter(Boolean)[0] || 'AbuSubtitle');
   // 「字幕编辑器」是工具入口：点它新建干净的空白工程，而不是恢复最近工程。
   // 继续上次编辑请走「工程库」或首页「最近工程」。
-  // help 走帮助弹窗事件；focus 先跳导出中心再滚动定位；blank 新建空白工程。
+  // blank 新建空白工程；其余导航直达独立页面。
   const activateNav = (it) => {
-    if (it.help) { window.dispatchEvent(new CustomEvent('abusub:help', { detail: it.help })); return; }
     if (it.blank) { createDraft(); return; }
     go(it.path);
   };
@@ -846,12 +845,6 @@ function StudioFrame({ project, dirty, mode, onModeChange, go, health, left, rig
     if (onRename) await onRename(name);
   };
   const [openMenu, setOpenMenu] = useState(null);   // 当前展开的顶级菜单 label
-  const [helpView, setHelpView] = useState(null);   // 诊断弹窗（关于已独立为 /about 页面）
-  const [logText, setLogText] = useState('');
-  const [logFile, setLogFile] = useState('');
-  const [logLoading, setLogLoading] = useState(false);
-  const [logOpen, setLogOpen] = useState(false);
-  const [diagInfo, setDiagInfo] = useState(null);
   const menuRef = useRef(null);
   const modeRef = useRef(null);   // 模式切换下拉容器（独立于菜单 nav，需一起判定"点击内部"）
   const canvasRef = useRef(null); // 画布规格下拉容器
@@ -866,36 +859,10 @@ function StudioFrame({ project, dirty, mode, onModeChange, go, health, left, rig
     document.addEventListener('mousedown', onDoc);
     return () => document.removeEventListener('mousedown', onDoc);
   }, []);
-  const openHelp = (kind) => {
-    setHelpView(kind);
-    if (kind === 'diagnostics') {
-      setDiagInfo(null);
-      setLogOpen(false); setLogText(''); setLogLoading(false);
-      api.diagnostics().then(setDiagInfo).catch(e => setDiagInfo({ error: e.message }));
-    }
-  };
-  // 运行日志只在系统诊断内按需展开，不作为普通用户的一级菜单
-  const toggleDiagLog = () => {
-    const next = !logOpen;
-    setLogOpen(next);
-    if (next && !logText) {
-      setLogLoading(true);
-      api.logs(300).then(r => { setLogText(r.lines.join('')); setLogFile(r.file); })
-        .catch(e => setLogText('读取日志失败：' + e.message))
-        .finally(() => setLogLoading(false));
-    }
-  };
-  // 首页能力矩阵等子组件通过事件请求打开帮助弹窗（如系统诊断）
-  useEffect(() => {
-    const onHelp = (e) => openHelp(e.detail);
-    window.addEventListener('abusub:help', onHelp);
-    return () => window.removeEventListener('abusub:help', onHelp);
-  }, []);
   // 菜单项：[label, action, opts]；action '-' 为分隔线，其余走 runAction
   const runAction = (action, opts = {}) => {
     setOpenMenu(null);
     switch (action) {
-      case 'help:diagnostics': openHelp('diagnostics'); break;
       case 'save': if (onSave) onSave(); break;
       case 'saveas': if (onSaveAs) onSaveAs(); break;
       case 'undo': if (onUndo) onUndo(); break;
@@ -1003,7 +970,7 @@ function StudioFrame({ project, dirty, mode, onModeChange, go, health, left, rig
     ] },
     { label: '工作区', items: [
       // 系统运维组：自检 → 队列 → 数据，与左侧导航「系统运维」组对齐
-      ['系统诊断', 'help:diagnostics'],
+      ['系统诊断', '/diagnostics'],
       ['任务中心', '/tasks'],
       ['数据备份', '/backup'],
       '-',
@@ -1099,41 +1066,6 @@ function StudioFrame({ project, dirty, mode, onModeChange, go, health, left, rig
       <div className="studio-splitter studio-splitter-h" title="拖动调整时间轴高度" onMouseDown={e => startResize('bottom', e)}><i></i></div>
       <footer className="studio-bottom">{bottom}</footer>
     </div>
-    {helpView && <div className="wysiwyg-modal help-modal" onClick={() => setHelpView(null)}>
-      <div className="help-modal-box" onClick={e => e.stopPropagation()}>
-        <div className="wysiwyg-head">
-          <b>系统诊断</b>
-          <button onClick={() => setHelpView(null)}>✕</button>
-        </div>
-        <div className="help-modal-body">
-          {helpView === 'diagnostics' && <div className="help-version">
-            {diagInfo ? <>
-              <div className="help-version-row"><span>总体状态</span><b className={diagInfo.ok ? 'ok-text' : 'err-text'}>{diagInfo.ok ? '就绪' : '异常'}</b></div>
-              <div className="help-version-row"><span>格式 / QC 引擎</span><b>{diagInfo.engines?.subtitleFormats || 0} 种字幕格式 · {diagInfo.engines?.qc || '—'}</b></div>
-              <div className="help-version-row"><span>ffmpeg</span><b>{diagInfo.ffmpegReady ? '可用' : '未找到'}</b></div>
-              <div className="help-version-row"><span>前端产物</span><b>{diagInfo.frontendBuilt ? '已构建' : '缺失'}</b></div>
-              <div className="help-version-row"><span>内置字体</span><b>{diagInfo.bundledFonts} 个文件</b></div>
-              <div className="help-version-row"><span>GPU / 引擎</span><b>{diagInfo.gpu || 'cpu'} · {diagInfo.engine || '—'}</b></div>
-              <div className="help-version-row"><span>模型</span><b>{diagInfo.activeModel || '—'} · {diagInfo.models?.length || 0} 个可用</b></div>
-              <div className="help-version-row"><span>Schema</span><b>v{diagInfo.schemaVersion || 1}</b></div>
-              <div className="help-version-row"><span>磁盘可用</span><b>{diagInfo.disk?.free != null ? (diagInfo.disk.free / 1073741824).toFixed(1) + ' GB' : '—'}</b></div>
-              <div className="help-version-row"><span>任务队列</span><b>排队 {diagInfo.tasks?.queued || 0} · 运行 {diagInfo.tasks?.running || 0} · 失败 {diagInfo.tasks?.error || 0}</b></div>
-              <div className="hint-block" style={{ marginTop: 10 }}>
-                {diagInfo.ffmpegReady && diagInfo.frontendBuilt ? '关键链路自检通过。若导出异常，可展开下方运行日志。' : '存在未就绪项，请按提示检查 ffmpeg 或重建前端产物。'}
-              </div>
-              <div className="help-log-toggle">
-                <button onClick={toggleDiagLog}>{logOpen ? '▾ 收起运行日志' : '▸ 运行日志（排障）'}</button>
-                {logOpen && <div className="help-log-wrap">
-                  <div className="help-log-path">{logFile || '后端日志文件'}</div>
-                  <pre className="help-log">{logLoading ? '正在读取日志…' : (logText || '暂无日志内容')}</pre>
-                </div>}
-              </div>
-            </> : <div className="studio-empty">{diagInfo?.error ? '读取诊断失败：' + diagInfo.error : '正在运行系统自检…'}</div>}
-          </div>}
-        </div>
-        <div className="help-modal-foot"><button className="btn primary" onClick={() => setHelpView(null)}>完成</button></div>
-      </div>
-    </div>}
     </>
   );
 }
@@ -5433,6 +5365,7 @@ function Root() {
     case '/export': page = <ExportCenter />; break;
     case '/tasks': page = <TaskCenterPage />; break;
     case '/backup': page = <BackupPage />; break;
+    case '/diagnostics': page = <DiagnosticsPage />; break;
     case '/live': page = <LiveStudio />; break;
     case '/output': page = <SimplePage title="输出窗口 / OBS">独立透明输出窗口，可作为 OBS 浏览器源。地址：<code>{location.origin}/output.html</code></SimplePage>; break;
     case '/help': page = <HelpCenter go={go} />; break;

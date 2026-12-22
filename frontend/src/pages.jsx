@@ -630,3 +630,119 @@ export function BackupPage() {
     </div>
   );
 }
+
+/* ============ 系统诊断（独立页面：链路自检 · 运行日志按需展开）============ */
+const DIAG_STORAGE_LABELS = {
+  exports: '导出成片', tmp: '临时文件', media: '上传素材',
+  projects: '工程', versions: '版本快照', live: '直播数据',
+};
+
+export function DiagnosticsPage() {
+  const [info, setInfo] = useState(null);
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [logOpen, setLogOpen] = useState(false);
+  const [logText, setLogText] = useState('');
+  const [logFile, setLogFile] = useState('');
+  const [logLoading, setLogLoading] = useState(false);
+  const load = useCallback(async () => {
+    setBusy(true);
+    setErr('');
+    try { setInfo(await api.diagnostics()); }
+    catch (e) { setErr(e.message || String(e)); }
+    finally { setBusy(false); }
+  }, []);
+  useEffect(() => { load(); }, [load]);
+  const toggleLog = () => {
+    const next = !logOpen;
+    setLogOpen(next);
+    if (next && !logText) {
+      setLogLoading(true);
+      api.logs(300).then(r => { setLogText(r.lines.join('')); setLogFile(r.file); })
+        .catch(e => setLogText('读取日志失败：' + e.message))
+        .finally(() => setLogLoading(false));
+    }
+  };
+  const checks = info?.checks || {};
+  const checkList = [
+    ['ffmpeg', 'ffmpeg 渲染', checks.ffmpeg],
+    ['frontend', '前端产物', checks.frontend],
+    ['models', '识别模型', checks.models],
+    ['fonts', '内置字体', checks.fonts],
+  ];
+  const passed = checkList.filter(([, , ok]) => ok).length;
+  const gb = (b) => b == null ? '—' : (b / 1073741824).toFixed(1) + ' GB';
+  const mb = (b) => b == null ? '—' : (b / 1048576).toFixed(1) + ' MB';
+  const rows = (arr) => <div className="diag-rows">{arr.map(([k, v, cls]) =>
+    <div className="diag-row" key={k}><span>{k}</span><b className={cls || ''}>{v}</b></div>)}</div>;
+  return (
+    <div className="page wide-page diagnostics-page">
+      <div className="page-head row">
+        <div><h2>系统诊断</h2><p>链路自检 · {info ? (passed + '/' + checkList.length + ' 项通过 · ' + (info.ok ? '就绪' : '异常')) : '正在检测…'}</p></div>
+        <div className="head-actions"><button className="btn primary" disabled={busy} onClick={load}>{busy ? '自检中…' : '重新自检'}</button></div>
+      </div>
+      {err && <div className="alert err">读取诊断失败：{err}</div>}
+      {info ? <>
+        <div className="sec-title">关键链路 <span className="count">决定识别与导出是否可用</span></div>
+        <div className="diag-checks">
+          {checkList.map(([k, label, ok]) => <div key={k} className={'diag-check ' + (ok ? 'ok' : 'bad')}>
+            <span className="diag-check-mark">{ok ? '✓' : '!'}</span>
+            <div><b>{label}</b><small>{ok ? '就绪' : '未就绪'}</small></div>
+          </div>)}
+        </div>
+        <div className="hint-block" style={{ marginTop: 10 }}>
+          {passed === checkList.length
+            ? '关键链路自检通过。若导出异常，可在页面底部展开运行日志排查。'
+            : '存在未就绪项，请按检查卡片提示检查 ffmpeg、模型、字体或重建前端产物。'}
+        </div>
+        <div className="sec-title" style={{ marginTop: 24 }}>运行环境 <span className="count">服务 / 引擎 / 版本</span></div>
+        <div className="panel diag-grid">
+          {rows([
+            ['总体状态', info.ok ? '就绪' : '异常', info.ok ? 'ok-text' : 'err-text'],
+            ['服务', info.service || '—'],
+            ['构建号', info.build || '—'],
+            ['Python', info.python || '—'],
+            ['平台', info.platform || '—'],
+            ['GPU / 加速', info.gpuDetail || info.gpu || 'cpu'],
+            ['推理引擎', info.engine || '—'],
+            ['Schema', 'v' + (info.schemaVersion || 1)],
+          ])}
+          {rows([
+            ['ffmpeg', info.ffmpegReady ? '可用' : '未找到', info.ffmpegReady ? 'ok-text' : 'err-text'],
+            ['ffmpeg 路径', info.ffmpeg || '—'],
+            ['字幕格式 / QC', (info.engines?.subtitleFormats || 0) + ' 种 · ' + (info.engines?.qc || '—')],
+            ['内置字体', (info.bundledFonts || 0) + ' 个文件'],
+            ['当前模型', info.activeModel || '—'],
+            ['可用模型', (info.models || []).map(m => m.label || m.key).join(' / ') || '—'],
+            ['磁盘可用', info.disk?.free != null ? gb(info.disk.free) + ' / 已用 ' + (info.disk.usedPercent ?? '—') + '%' : '—'],
+          ])}
+        </div>
+        <div className="sec-title" style={{ marginTop: 24 }}>任务队列 <span className="count">导出与渲染</span></div>
+        <div className="panel diag-queue">
+          {[['总任务', info.tasks?.total], ['排队中', info.tasks?.queued], ['运行中', info.tasks?.running],
+            ['已完成', info.tasks?.done], ['失败', info.tasks?.error], ['已中断', info.tasks?.interrupted]]
+            .map(([k, v]) => <div className="diag-queue-cell" key={k}><span>{k}</span><b>{v ?? 0}</b></div>)}
+        </div>
+        <div className="sec-title" style={{ marginTop: 24 }}>存储占用 <span className="count">本地数据目录</span></div>
+        <div className="panel">
+          <div className="storage-grid">
+            {Object.entries(info.storage || {}).map(([k, v]) =>
+              <div className="storage-cell" key={k}>
+                <span className="storage-label">{DIAG_STORAGE_LABELS[k] || k}</span>
+                <span className="storage-val">{mb(v.bytes)}</span>
+                <span className="storage-files">{v.files} 个文件</span>
+              </div>)}
+          </div>
+        </div>
+        <div className="sec-title" style={{ marginTop: 24 }}>运行日志 <span className="count">按需读取 · 排障用</span></div>
+        <div className="panel">
+          <button className="btn mini" onClick={toggleLog}>{logOpen ? '▾ 收起运行日志' : '▸ 展开运行日志（最近 300 行）'}</button>
+          {logOpen && <div className="help-log-wrap" style={{ marginTop: 10 }}>
+            <div className="help-log-path">{logFile || '后端日志文件'}</div>
+            <pre className="help-log">{logLoading ? '正在读取日志…' : (logText || '暂无日志内容')}</pre>
+          </div>}
+        </div>
+      </> : !err && <div className="panel hint-block">正在运行系统自检…</div>}
+    </div>
+  );
+}
