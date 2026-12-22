@@ -835,7 +835,7 @@ function StudioFrame({ project, dirty, mode, onModeChange, go, health, left, rig
   // 每个入口只出现一次，避免"字幕识别"在文件和识别里各挂一份这类重复。
   const menus = [
     { label: '文件', items: [
-      ['新建项目（向导）', '/new'],
+      ['新建项目', '/new'],
       ['打开工程库', '/projects'],
       '-',
       ...(onEditAction ? [
