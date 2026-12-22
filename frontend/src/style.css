@@ -741,6 +741,13 @@ nav::-webkit-scrollbar-thumb{background:#2c3340;border-radius:3px}
 .asr-model-card small{display:block;font-size:11px;color:var(--muted, #8492a6)}
 .asr-model-check{position:absolute;top:10px;right:12px;color:var(--accent, #f0b429);font-style:normal;font-weight:bold}
 .asr-advanced{margin:12px 0;padding:14px;background:var(--panel2, #12161c);border:1px solid var(--line, #2a313c);border-radius:8px}
+/* 字幕识别页：面板铺满主区域，左右两栏展开，避免右侧大片空白 */
+.asr-page .panel{max-width:none;width:100%}
+.asr-layout{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(260px,.8fr);gap:4px 28px;align-items:start}
+.asr-layout.asr-single{grid-template-columns:1fr}
+.asr-row{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(170px,.7fr);gap:0 16px}
+.asr-models-side{grid-template-columns:1fr;margin-top:0}
+@media(max-width:900px){.asr-layout,.asr-row{grid-template-columns:1fr}}
 .asr-diar-toggle{display:flex;align-items:center;gap:9px;margin-top:12px;cursor:pointer}
 .spk-tag{display:inline-block;font:10px var(--font-mono, monospace);padding:2px 6px;border-radius:4px;background:rgba(240,180,41,.15);color:var(--accent, #f0b429);margin-right:8px}
 

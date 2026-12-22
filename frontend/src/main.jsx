@@ -2035,9 +2035,11 @@ function ASR() {
 
   const activeModel = models.find(m => m.key === modelKey);
   return (
-    <div className="page">
+    <div className="page asr-page">
       <div className="page-head"><h2>字幕识别</h2><p>AI 从音频识别词级时间戳，或直接粘贴现成字幕——两种方式都由本机处理</p></div>
       <div className="panel">
+        <div className={'asr-layout' + (sourceMode === 'paste' ? ' asr-single' : '')}>
+        <div className="asr-col">
         <div className="field"><span>字幕来源</span>
           <div className="wiz-style-tabs">
             <button type="button" className={sourceMode === 'asr' ? 'on' : ''} onClick={() => { setSourceMode('asr'); setError(''); }}>◎ AI 语音识别</button>
@@ -2045,29 +2047,17 @@ function ASR() {
           </div>
         </div>
         {sourceMode === 'asr' ? <>
-        <label className="field"><span>音频文件</span>
-          <input type="file" accept="audio/*,video/*" onChange={e => setFile(e.target.files[0] || null)} />
-        </label>
-        <label className="field"><span>识别语言</span>
-          <select value={lang} onChange={e => setLang(e.target.value)}>
-            <option value="auto">自动检测</option>
-            <option value="zh">中文</option><option value="en">英文</option>
-            <option value="ja">日文</option><option value="ko">韩文</option>
-          </select>
-        </label>
-        <div className="field"><span>识别模型</span>
-          <div className="asr-models">
-            {models.length === 0 && <span className="hint">加载模型列表…</span>}
-            {models.map(m => (
-              <button key={m.key} disabled={!m.available}
-                className={'asr-model-card ' + (modelKey === m.key ? 'on ' : '') + (m.available ? '' : 'missing')}
-                onClick={() => switchModel(m.key)}>
-                <b>{m.label}</b>
-                <small>{m.available ? m.note + ' · ' + m.sizeMB + 'MB' : '未下载'}</small>
-                {modelKey === m.key && <i className="asr-model-check">✓</i>}
-              </button>
-            ))}
-          </div>
+        <div className="asr-row">
+          <label className="field"><span>音频文件</span>
+            <input type="file" accept="audio/*,video/*" onChange={e => setFile(e.target.files[0] || null)} />
+          </label>
+          <label className="field"><span>识别语言</span>
+            <select value={lang} onChange={e => setLang(e.target.value)}>
+              <option value="auto">自动检测</option>
+              <option value="zh">中文</option><option value="en">英文</option>
+              <option value="ja">日文</option><option value="ko">韩文</option>
+            </select>
+          </label>
         </div>
         <button className="btn ghost mini" onClick={() => setAdvanced(v => !v)}>{advanced ? '▾ 收起高级选项' : '▸ 高级选项（热词 / 说话人）'}</button>
         {advanced && <div className="asr-advanced">
@@ -2095,6 +2085,24 @@ function ASR() {
         </label>
         <button className="btn primary" onClick={runPaste} disabled={busy || !pasteText.trim()}>{busy ? '解析中…' : '◎ 解析并创建工程'}</button>
         </>}
+        </div>
+        {sourceMode === 'asr' && <div className="asr-col">
+          <div className="field"><span>识别模型</span>
+            <div className="asr-models asr-models-side">
+              {models.length === 0 && <span className="hint">加载模型列表…</span>}
+              {models.map(m => (
+                <button key={m.key} disabled={!m.available}
+                  className={'asr-model-card ' + (modelKey === m.key ? 'on ' : '') + (m.available ? '' : 'missing')}
+                  onClick={() => switchModel(m.key)}>
+                  <b>{m.label}</b>
+                  <small>{m.available ? m.note + ' · ' + m.sizeMB + 'MB' : '未下载'}</small>
+                  {modelKey === m.key && <i className="asr-model-check">✓</i>}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>}
+        </div>
         {busy && sourceMode === 'asr' && <div className="progress"><div className="bar" style={{ width: progress.pct + '%' }}></div><span>{progress.pct}% {progress.label}</span></div>}
         {error && <div className="alert err">{error}</div>}
         {result && (
