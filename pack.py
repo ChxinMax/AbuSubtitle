@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""AbuSubtitle 整包封装：产出一个解压即用的便携目录与 ZIP。
+"""工业级字幕工作站 V1.0 整包封装：产出一个解压即用的便携目录与 ZIP。
 
 便携包自带：
   - runtime/python/   完整 Python 运行时 + 全部后端依赖（不依赖系统 Python / venv）
@@ -225,7 +225,7 @@ def verify(py_exe, ffmpeg):
 
 
 def main():
-    ap = argparse.ArgumentParser(description="封装 AbuSubtitle 便携整包")
+    ap = argparse.ArgumentParser(description="封装工业级字幕工作站 V1.0 便携整包")
     ap.add_argument("--cpu", action="store_true", help="排除 CUDA/nvidia 依赖，产出 CPU 精简包（约省 1.6GB）")
     ap.add_argument("--with-data", action="store_true", help="连同当前工程/版本/模板/成片等用户数据一起打包")
     ap.add_argument("--no-zip", action="store_true", help="只生成便携目录，不生成 ZIP 归档")
@@ -269,7 +269,9 @@ def main():
     py_exe = build_runtime(base_py, venv_site, args.cpu)
 
     manifest = {
-        "name": "AbuSubtitle Station 便携整包",
+        "name": "工业级字幕工作站 V1.0 便携整包",
+        "appName": "工业级字幕工作站",
+        "appVersion": "V1.0",
         "packedAt": datetime.now().isoformat(timespec="seconds"),
         "flavor": "CPU 精简版" if args.cpu else "完整版（含 GPU/CUDA）",
         "withUserData": bool(args.with_data),

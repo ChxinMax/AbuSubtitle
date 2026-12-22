@@ -98,7 +98,7 @@ def canonical(project):
     c = canvas_of(project)
     s = (project or {}).get("settings") or {}
     return {
-        "format": "abusub.words", "version": 1, "generator": "AbuSubtitle Station",
+        "format": "abusub.words", "version": 1, "generator": "工业级字幕工作站 V1.0",
         "meta": {
             "name": (project or {}).get("name") or "未命名工程", "language": "zh-CN",
             "resolution": "%dx%d" % (c["w"], c["h"]),
@@ -139,7 +139,7 @@ def to_vtt(project, with_word_timing=False):
 
 def to_lrc(project, enhanced=False):
     out = ["[ti:%s]" % str((project or {}).get("name") or "未命名").replace("[", "").replace("]", ""),
-           "[ar:AbuSubtitle Station]", "[offset:0]", ""]
+           "[ar:工业级字幕工作站 V1.0]", "[offset:0]", ""]
     for s in punched(project):
         if enhanced:
             body = "".join("<%s>%s" % (lrc_time(w["start"]), w["text"]) for w in words_of(s))
@@ -151,7 +151,7 @@ def to_lrc(project, enhanced=False):
 
 def to_ksc(project):
     out = ["[General]", "Title=" + str((project or {}).get("name") or ""),
-           "Creator=AbuSubtitle Station", "LyricsType=0", "", "[Lyrics]"]
+           "Creator=工业级字幕工作站 V1.0", "LyricsType=0", "", "[Lyrics]"]
     for s in punched(project):
         body = "".join("\\%s(%d)" % (w["text"], max(1, round((w["end"] - w["start"]) * 100)))
                        for w in words_of(s))

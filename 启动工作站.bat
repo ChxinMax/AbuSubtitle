@@ -2,9 +2,9 @@
 chcp 936 >nul
 setlocal EnableDelayedExpansion
 cd /d "%~dp0"
-title AbuSubtitle Station - 影视级字幕工作站
+title 工业级字幕工作站 V1.0
 echo ============================================================
-echo   AbuSubtitle Station  v2.0  -  影视级字幕工作站
+echo   工业级字幕工作站 V1.0
 echo   React 前端 + Python 后端 + GPU 推理
 echo ============================================================
 echo.

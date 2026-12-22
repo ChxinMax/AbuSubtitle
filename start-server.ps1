@@ -1,4 +1,4 @@
-# AbuSubtitle Studio local server - Windows PowerShell 5.1+
+# 工业级字幕工作站 V1.0 local server - Windows PowerShell 5.1+
 # Browsers block WASM/model loading from file://, so a tiny local server is required.
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
@@ -53,7 +53,7 @@ function Get-Mime([string]$path) {
 
 $entry = if (Test-Path (Join-Path $PSScriptRoot 'home.html')) { 'home.html' } else { 'index.html' }
 $url = 'http://localhost:' + $port + '/' + $entry
-Write-Host ('AbuSubtitle Studio ready: ' + $url) -ForegroundColor Green
+Write-Host ('工业级字幕工作站 V1.0 ready: ' + $url) -ForegroundColor Green
 Write-Host 'All processing stays on this computer. Close this window to stop the server.' -ForegroundColor DarkGray
 
 $pf = [Environment]::GetFolderPath('ProgramFiles')

@@ -1,9 +1,9 @@
 @echo off
 chcp 936 >nul
 cd /d "%~dp0"
-title AbuSubtitle - 启用 GPU 加速（CUDA 运行库）
+title 工业级字幕工作站 V1.0 - 启用 GPU 加速（CUDA 运行库）
 echo ============================================================
-echo   AbuSubtitle · 启用 RTX 显卡加速
+echo   工业级字幕工作站 V1.0 · 启用 RTX 显卡加速
 echo   安装 CUDA 12 运行库（CTranslate2 GPU 推理所需）
 echo ============================================================
 echo.
