@@ -1797,37 +1797,6 @@ body.abusub-resizing-h,body.abusub-resizing-h *{cursor:row-resize!important;user
 .dash-section .sec-title{font-size:13px;letter-spacing:.02em;color:var(--muted)}
 .dash-section .sec-title::before{content:"";width:3px;height:14px;border-radius:2px;background:var(--accent);margin-right:2px}
 
-/* 能力矩阵 */
-.cap-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
-.cap-card{
-  --tone:var(--accent);
-  position:relative;display:flex;align-items:center;gap:13px;text-align:left;
-  padding:16px 15px;background:var(--panel);border:1px solid var(--line);
-  border-radius:var(--r-md);transition:transform var(--dur-fast) var(--ease-out),border-color var(--dur-fast),background var(--dur-fast);
-  overflow:hidden;min-height:74px;
-}
-.cap-card::before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--tone);opacity:.85}
-.cap-card:hover{transform:translateY(-3px);border-color:var(--tone);background:var(--panel2)}
-.cap-card:hover .cap-ico{background:var(--tone);color:#0a0c10;transform:scale(1.06)}
-.tone-amber{--tone:#ffb020}
-.tone-blue{--tone:#4cc9f0}
-.tone-cyan{--tone:#2dd4bf}
-.tone-green{--tone:#4ade80}
-.tone-violet{--tone:#a78bfa}
-.cap-ico{
-  width:40px;height:40px;flex:0 0 40px;border-radius:9px;display:grid;place-items:center;
-  font-size:19px;color:var(--tone);background:color-mix(in srgb,var(--tone) 12%,transparent);
-  border:1px solid color-mix(in srgb,var(--tone) 28%,transparent);
-  transition:transform var(--dur-fast) var(--ease-out),background var(--dur-fast);
-}
-.cap-body{display:flex;flex-direction:column;gap:3px;min-width:0;flex:1}
-.cap-body b{font-size:14px;font-weight:700;color:var(--txt)}
-.cap-body small{font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.cap-tag{
-  font:10px var(--font-mono);color:var(--tone);border:1px solid color-mix(in srgb,var(--tone) 32%,transparent);
-  border-radius:5px;padding:2px 6px;align-self:flex-start;white-space:nowrap;
-}
-
 /* 编排入场序列 */
 .dash .dash-hero,.dash .dash-metrics,.dash .dash-section{animation:rise .5s var(--ease-out) both}
 .dash .dash-metrics{animation-delay:80ms}
@@ -1838,11 +1807,9 @@ body.abusub-resizing-h,body.abusub-resizing-h *{cursor:row-resize!important;user
 
 /* 响应式 */
 @media (max-width:1040px){
-  .cap-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
   .dash-metrics{grid-template-columns:repeat(3,minmax(0,1fr))}
 }
 @media (max-width:680px){
-  .cap-grid{grid-template-columns:1fr}
   .dash-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
   .dash-hero{padding:28px 22px}
   .dash-hero h1{font-size:32px}

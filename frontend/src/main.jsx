@@ -1579,18 +1579,6 @@ function Timeline({ subtitles = [], time = 0, duration = 0, onSeek, fps = 30, li
 }
 
 /* ============ 工作台首页 ============ */
-// 能力矩阵：把原本藏在二级导航/帮助弹窗/页面底部的功能显性化，点击直达
-const CAPABILITIES = [
-  { icon: '◎', tone: 'amber', title: '字幕识别', desc: '本机 GPU · 词级时间戳', to: '/asr', tag: 'AI' },
-  { icon: '▤', tone: 'blue', title: '字幕编辑器', desc: '多轨 · 逐字精修 · 波形', to: '/editor', tag: '核心' },
-  { icon: '✓', tone: 'green', title: '质检 QC', desc: 'SMPTE 时间码 · 22 项规则', to: '/qc', tag: '质检' },
-  { icon: '文', tone: 'cyan', title: '双语翻译', desc: '双语 SRT / ASS / VTT', to: '/bilingual', tag: '校对' },
-  { icon: '审', tone: 'violet', title: '审阅协作', desc: '批量批注 · 线程 · 报告', to: '/review', tag: '协作' },
-  { icon: '⇩', tone: 'amber', title: '导出中心', desc: '22 种格式 · 视频烧录', to: '/export', tag: '交付' },
-  { icon: '◉', tone: 'blue', title: '实时直播', desc: 'OBS 透明字幕输出', to: '/live', tag: '直播' },
-  { icon: '⚙', tone: 'green', title: '系统诊断', desc: 'GPU · 字体 · 依赖自检', to: 'help:diagnostics', tag: '运维' },
-];
-
 function Dashboard({ go }) {
   const { health } = useContext(AppCtx);
   const [overview, setOverview] = useState(null);
@@ -1601,18 +1589,13 @@ function Dashboard({ go }) {
   const hasChecks = Object.keys(checks).length > 0;
   const allChecksOk = hasChecks && ['ffmpeg', 'frontend', 'models', 'fonts'].every(k => checks[k]);
 
-  const openCap = (to) => {
-    if (to.startsWith('help:')) window.dispatchEvent(new CustomEvent('abusub:help', { detail: to.slice(5) }));
-    else go(to);
-  };
-
   return (
     <div className="page dash">
       {/* 顶部：品牌 + 实时状态条 */}
       <div className="hero dash-hero">
         <div className="hero-badge">ABUSUBTITLE STATION · 工业级 v2.1</div>
         <h1>影视级字幕<span>工作站</span></h1>
-        <p>识别 · 编辑 · 卡拉OK · 质检 · 导出 · 直播 — 由本机后端与 GPU 驱动的专业工作台</p>
+        <p>逐字时间轴 · 本机离线推理 · 编辑与成片像素级一致 — 为付稿交付而生的字幕工作站</p>
         <div className="hero-actions">
           <button className="btn primary lg" onClick={() => go('/new')}>＋ 新建项目</button>
           <button className="btn lg" onClick={() => go('/asr')}>◎ AI 语音识别</button>
@@ -1639,21 +1622,7 @@ function Dashboard({ go }) {
         <div className="metric"><span className="metric-val">{s.tasksDone ?? '—'}<small>/{s.tasks ?? '—'}</small></span><span className="metric-label">完成任务</span></div>
       </div>
 
-      {/* 能力矩阵：所有功能一眼可见、一点可达 */}
-      <section className="dash-section">
-        <div className="sec-title">功能矩阵 <span className="count">全部能力直达</span></div>
-        <div className="cap-grid">
-          {CAPABILITIES.map(c => (
-            <button key={c.title} className={'cap-card tone-' + c.tone} onClick={() => openCap(c.to)}>
-              <span className="cap-ico">{c.icon}</span>
-              <span className="cap-body"><b>{c.title}</b><small>{c.desc}</small></span>
-              <span className="cap-tag">{c.tag}</span>
-            </button>
-          ))}
-        </div>
-      </section>
-
-      {/* 创作流程 */}
+      {/* 创作流程：从素材到成片的实际操作路径；入口在左侧导航，这里只讲顺序，不重复罗列能力 */}
       <section className="dash-section">
         <div className="sec-title">创作流程 <span className="count">从素材到成片</span></div>
         <div className="flow">
