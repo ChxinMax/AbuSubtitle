@@ -1351,6 +1351,7 @@ body.abusub-resizing-h,body.abusub-resizing-h *{cursor:row-resize!important;user
 .tpl-view-switch button{font-size:12px;padding:7px 4px;text-align:center;white-space:nowrap;border-radius:5px;color:var(--studio-muted);background:var(--studio-panel2,#12161c);border:1px solid var(--studio-line)}
 .tpl-view-switch button:hover{color:var(--studio-text)}
 .tpl-view-switch button.on{color:var(--studio-accent);background:rgba(240,180,41,.1);border-color:rgba(240,180,41,.45)}
+.style-scope-tabs{grid-template-columns:repeat(3,minmax(0,1fr))}
 
 /* ---------- P. 工程设置弹窗（文件菜单入口）：画布 / 时间 / 预览 ---------- */
 .setting-tabs{display:flex;gap:4px;padding:0 18px;border-bottom:1px solid var(--studio-line,#2a313c);flex:0 0 auto}
