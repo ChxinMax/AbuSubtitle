@@ -425,9 +425,12 @@ function CanvasTextLayer({ project, time, cv, track, onCreateAt, onPatchBox, onT
         const ny = d.orig.y + (ev.clientY - d.sy) / Math.max(1, fr.height);
         onPatchBox(d.id, { x: +Math.max(0, Math.min(1, nx)).toFixed(4), y: +Math.max(0, Math.min(1, ny)).toFixed(4) });
       } else {
-        const d0 = Math.hypot(d.sx - d.cx, d.sy - d.cy);
-        const d1 = Math.hypot(ev.clientX - d.cx, ev.clientY - d.cy);
-        const sc = Math.max(0.25, Math.min(5, d.orig.scale * (d1 / Math.max(20, d0))));
+        // 沿角点径向投影计算倍率：向外拖放大、向内拖缩小，拖过中心也不会反向放大
+        const vx = d.sx - d.cx, vy = d.sy - d.cy;
+        const r0 = Math.hypot(vx, vy);
+        const ux = vx / Math.max(1, r0), uy = vy / Math.max(1, r0);
+        const delta = (ev.clientX - d.sx) * ux + (ev.clientY - d.sy) * uy;
+        const sc = Math.max(0.25, Math.min(5, d.orig.scale * ((r0 + delta) / Math.max(20, r0))));
         onPatchBox(d.id, { scale: +sc.toFixed(3) });
       }
     };
@@ -449,9 +452,10 @@ function CanvasTextLayer({ project, time, cv, track, onCreateAt, onPatchBox, onT
     if (editing) { onText(editing.id, editing.val); setEditing(null); }
   };
   return <div className="canvas-text-layer" ref={frameRef} onMouseDown={onFrameDown}>
-    <div className="canvas-layer-tip">文字工具：空白处单击新增 · 点选字幕改文字 · 拖动框移动 · 拖角点缩放</div>
+    <div className="canvas-layer-tip">文字工具：空白单击新增 · 双击改文字 · 拖框移动 · 拖角点缩放文字</div>
     {list.map(s => {
       const r = rectOf(s);
+      const sc = s.box && typeof s.box === 'object' ? (s.box.scale || 1) : 1;
       const isEditing = editing && editing.id === s.id;
       return <div key={s.id}
         className={'canvas-sub-box' + (isEditing ? ' editing' : '') + (drag && drag.id === s.id ? ' dragging' : '')}
@@ -459,13 +463,16 @@ function CanvasTextLayer({ project, time, cv, track, onCreateAt, onPatchBox, onT
           width: (r.w / W * 100) + '%', height: (r.h / H * 100) + '%' }}
         onMouseDown={e => beginDrag(e, s, 'move')}
         onDoubleClick={e => { e.stopPropagation(); setEditing({ id: s.id, val: s.text || '' }); }}>
+        <span className="canvas-sub-size" style={{ fontSize: Math.max(11, Math.min(44, 12 * sc)) + 'px' }}>
+          字号 {Math.round(r.fs)} · {sc.toFixed(2)}×
+        </span>
         {isEditing
           ? <input className="canvas-sub-input" autoFocus value={editing.val}
               onMouseDown={e => e.stopPropagation()}
               onChange={e => setEditing({ ...editing, val: e.target.value })}
               onBlur={commitEdit}
               onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); commitEdit(); } if (e.key === 'Escape') setEditing(null); }} />
-          : <span className="canvas-sub-text">{s.text || '双击输入文字'}</span>}
+          : <span className="canvas-sub-text" style={{ fontSize: Math.max(12, Math.min(48, 12 * sc)) + 'px' }}>{s.text || '双击输入文字'}</span>}
         {['lt', 't', 'rt', 'l', 'r', 'lb', 'b', 'rb'].map(k =>
           <span key={k} className={'canvas-handle ' + k} onMouseDown={e => beginDrag(e, s, 'scale')}></span>)}
       </div>;
@@ -2052,6 +2059,8 @@ function Editor() {
   useEffect(() => { if (project?.settings?.previewBg) setPreviewBg(project.settings.previewBg); }, [project?.id]);
   const [bgHexDraft, setBgHexDraft] = useState(() => previewBgColor(previewBg));
   useEffect(() => { setBgHexDraft(previewBgColor(previewBg)); }, [previewBg]);
+  // 激活文字工具时自动切到属性面板「属性」页，直接露出本行字号与位置控件
+  useEffect(() => { if (tool === 'text') setInspector('sub'); }, [tool]);
   const [showSafe, setShowSafe] = useState(true);       // 安全框显示开关
   const stageCanvasRef = useRef(null);                  // 预览画布容器，全屏目标
   const [waveform, setWaveform] = useState(null);
@@ -3784,6 +3793,13 @@ function Editor() {
         </div>
         <div className="style-group-title">文字与时间</div>
         <label className="studio-field"><span>文字</span><textarea value={subRow.text || ''} rows={2} onChange={e => editText(subRow.id, e.target.value)} /></label>
+        <div className="studio-field">
+          <span>本行字号 <b>{Math.round(style.fontSize * (subRow.box?.scale || 1))}</b>
+            <small>（{Math.round((subRow.box?.scale || 1) * 100)}% · 全片 {style.fontSize}）</small></span>
+          <input type="range" min="0.25" max="5" step="0.05" value={subRow.box?.scale || 1}
+            onChange={e => patchSubBox(subRow.id, { scale: Number(e.target.value) })} />
+          <button className="studio-mini" onClick={() => patchSubBox(subRow.id, { scale: 1 })}>恢复 100%</button>
+        </div>
         <div className="studio-sub-times">
           <label><span>入点</span><input type="number" step={1 / fps} min="0" value={subRow.start} onChange={e => editTime(subRow.id, 'start', e.target.value)} /></label>
           <label><span>出点</span><input type="number" step={1 / fps} min="0" value={subRow.end} onChange={e => editTime(subRow.id, 'end', e.target.value)} /></label>
@@ -3798,7 +3814,7 @@ function Editor() {
         <div className="style-group-title">套用的样式（全片统一）</div>
         <div className="sub-prop-grid">
           <span>字体</span><b>{fontLabel(style.fontFamily)}</b>
-          <span>字号</span><b>{style.fontSize}</b>
+          <span>字号</span><b><button className="studio-link-btn" title="跳转编辑全片字号" onClick={() => setLeftTab('style')}>{style.fontSize} →</button></b>
           <span>位置</span><b>{({ top: '上', center: '中', bottom: '下' })[style.position || 'bottom']} · {({ left: '左', center: '中', right: '右' })[style.alignH || 'center']}</b>
           <span>类型</span><b>{style.kind === 'plain' ? '静态' : '卡拉 OK'}</b>
           <span>唱前/唱后</span><b className="sub-prop-color"><i style={{ background: style.primary || '#fff' }} /><i style={{ background: style.secondary || '#35c8ff' }} /></b>
