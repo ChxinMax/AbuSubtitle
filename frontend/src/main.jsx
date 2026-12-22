@@ -685,7 +685,6 @@ const DEFAULT_LAYOUT = { leftW: 340, rightW: 300, bottomH: 188 };
 
 function StudioFrame({ project, dirty, mode, onModeChange, go, health, left, right, bottom, children, onSave, onSaveAs, onClose, onExport, onEditAction = null, onCanvasChange = null, onRename = null, onUndo = null, canUndo = false, onRedo = null, canRedo = false }) {
   const p = project;
-  const { createDraft } = useContext(AppCtx);
   // ===== 可拖拽面板布局：左栏宽 / 右栏宽 / 底部时间轴高（持久化到 localStorage） =====
   const [layout, setLayout] = useState(() => {
     try {
@@ -802,7 +801,6 @@ function StudioFrame({ project, dirty, mode, onModeChange, go, health, left, rig
       case 'help:diagnostics': openHelp('diagnostics'); break;
       case 'focus:backup': sessionStorage.setItem('abusub.focus', 'backup'); go('/export'); break;
       case 'focus:tasks': sessionStorage.setItem('abusub.focus', 'tasks'); go('/export'); break;
-      case 'new': createDraft(); break;
       case 'save': if (onSave) onSave(); break;
       case 'saveas': if (onSaveAs) onSaveAs(); break;
       case 'undo': if (onUndo) onUndo(); break;
@@ -837,7 +835,6 @@ function StudioFrame({ project, dirty, mode, onModeChange, go, health, left, rig
   // 每个入口只出现一次，避免"字幕识别"在文件和识别里各挂一份这类重复。
   const menus = [
     { label: '文件', items: [
-      ['新建草稿（空白）', 'new'],
       ['新建项目（向导）', '/new'],
       ['打开工程库', '/projects'],
       '-',
