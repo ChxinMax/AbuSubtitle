@@ -863,9 +863,25 @@ function StudioFrame({ project, dirty, mode, onModeChange, go, health, left, rig
       ...(onUndo ? [
         ['↶ 撤销 (Ctrl+Z)', 'undo', { disabled: !canUndo }],
         ['↷ 重做 (Ctrl+Shift+Z)', 'redo', { disabled: !canRedo }],
-        '-',
       ] : []),
       ...(onEditAction ? [
+        '-',
+        // 剪贴板：Premiere 编辑菜单核心三件套
+        ['剪切 (Ctrl+X)', 'act:cut'],
+        ['复制 (Ctrl+C)', 'act:copy'],
+        ['粘贴到播放头 (Ctrl+V)', 'act:paste'],
+        '-',
+        // 字幕行编辑
+        ['＋ 新增字幕行', 'act:addSub'],
+        ['删除选中行 (Delete)', 'act:delSub'],
+        ['合并到下一行', 'act:mergeNext'],
+        ['从中间拆分', 'act:splitAt'],
+        '-',
+        ['查找 / 批量替换…', 'act:findReplace'],
+      ] : []),
+      ...(onUndo && onEditAction ? ['-'] : []),
+      ...(onEditAction ? [
+        // 轨道与结构
         ['＋ 新建字幕轨', 'act:addCaptionTrack'],
         ['＋ 添加图片 / 视频轨', 'act:addImageTrack'],
         ['场景模板（对唱 / 晚会 / 竖排 / 飘动）', 'act:openSceneLib'],
@@ -2565,6 +2581,15 @@ function Editor() {
     } catch (e) { setLyricMsg('字幕文件解析失败：' + (e.message || e)); }
   };
   const handleEditAction = (act) => {
+    // 编辑 > 剪贴板 / 行编辑：与键盘快捷键走同一组函数
+    if (act === 'act:copy') { copyRow(); return true; }
+    if (act === 'act:cut') { cutRow(); return true; }
+    if (act === 'act:paste') { pasteRow(); return true; }
+    if (act === 'act:addSub') { addSub(); return true; }
+    if (act === 'act:delSub') { if (editId) delSub(editId); return true; }
+    if (act === 'act:mergeNext') { if (editId) mergeWithNext(editId); return true; }
+    if (act === 'act:splitAt') { if (editId) splitAt(editId); return true; }
+    if (act === 'act:findReplace') { setInspector('tools'); return true; }
     if (act === 'act:addCaptionTrack') { openAddTrackDialog('caption'); return true; }
     if (act === 'act:addImageTrack') { openAddTrackDialog('sticker'); return true; }
     if (act === 'act:openSceneLib') { setInspector('template'); setTplView('scene'); return true; }
@@ -2630,6 +2655,43 @@ function Editor() {
     setEditId(s.id);
   };
   const delSub = (id) => { patchSubs(ss => ss.filter(s => s.id !== id)); if (editId === id) setEditId(null); };
+  // ===== 字幕行剪贴板（Ctrl+X / C / V，与 Premiere 编辑菜单一致）=====
+  // 存完整行深拷贝（含逐字时间戳 / 双语 / speaker / 特效），粘贴时按播放头重新定位并整体平移时间
+  const clipRef = React.useRef(null);
+  const targetRow = () => activeSubs().find(s => s.id === editId) || null;
+  const copyRow = () => {
+    const s = targetRow();
+    if (!s) return false;
+    clipRef.current = JSON.parse(JSON.stringify(s));
+    return true;
+  };
+  const cutRow = () => {
+    const s = targetRow();
+    if (!s) return false;
+    clipRef.current = JSON.parse(JSON.stringify(s));
+    patchSubs(ss => ss.filter(x => x.id !== s.id)); // 一次 undo 记录：删除即剪切
+    setEditId(null);
+    return true;
+  };
+  const pasteRow = () => {
+    const c = clipRef.current;
+    if (!c) return false;
+    const at = Math.min(time, duration);
+    const len = Math.max(1 / fps, (Number(c.end) || 0) - (Number(c.start) || 0));
+    const delta = at - (Number(c.start) || 0);
+    const shift = (t) => t == null ? t : +Math.max(0, (Number(t) || 0) + delta).toFixed(4);
+    const row = {
+      ...JSON.parse(JSON.stringify(c)),
+      id: 's-' + Math.random().toString(36).slice(2, 10),
+      start: +at.toFixed(4),
+      end: +Math.max(at + 1 / fps, at + len).toFixed(4),
+      syllables: (c.syllables || []).map(w => ({ ...w, start: shift(w.start), end: shift(w.end) })),
+    };
+    patchSubs(ss => [...ss, row].sort((a, b) => (a.start || 0) - (b.start || 0)));
+    setEditId(row.id);
+    setTime(at);
+    return true;
+  };
   // 转到当前字幕期间的入点/出点：优先选中行，其次播放头所在行
   const currentRow = () => {
     const subs = activeSubs();
@@ -3146,7 +3208,7 @@ function Editor() {
   // 行业习惯键盘快捷键：handler 用 ref 持有最新闭包，effect 只绑定一次
   kbRef.current = { time, duration, playing, fps, editId, subs: p ? (p.subtitles || []) : [],
     setTime, setPlaying, delSub, save, undo, redo, addSub, setEditId, setShowShortcuts, undoRef, redoRef,
-    playCurrentLine, playLineTail, nudgeTime };
+    playCurrentLine, playLineTail, nudgeTime, copyRow, cutRow, pasteRow };
   useEffect(() => {
     const onKey = (e) => {
       const h = kbRef.current; if (!h) return;
@@ -3156,6 +3218,13 @@ function Editor() {
       // Ctrl+S 全局保存（即使输入框聚焦）
       if (mod && e.key.toLowerCase() === 's') { e.preventDefault(); h.save(); return; }
       if (typing) return;
+      // 字幕行剪贴板：Ctrl+X / C / V（输入框内让浏览器原生复制文本）
+      if (mod && ['x', 'c', 'v'].includes(e.key.toLowerCase())) {
+        const k = e.key.toLowerCase();
+        const done = k === 'x' ? h.cutRow() : k === 'c' ? h.copyRow() : h.pasteRow();
+        if (done) e.preventDefault();
+        return;
+      }
       const step = e.shiftKey ? 1 : 1 / h.fps;
       switch (e.key) {
         case ' ': e.preventDefault(); h.setPlaying(v => !v); break; // 空格=播放/暂停
@@ -4040,6 +4109,7 @@ function Editor() {
             ['← / →', '逐帧移动'], [', / .', '退 / 进一帧'], ['Shift + ← / →', '前后 1 秒'],
             ['Home / End', '跳到开头 / 结尾'], ['↑ / ↓', '选中上一行 / 下一行'],
             ['I / O', '设当前行为入点 / 出点'], ['Delete', '删除选中字幕行'],
+            ['Ctrl + X / C / V', '剪切 / 复制 / 粘贴字幕行（粘贴到播放头）'],
             ['Ctrl + Z', '撤销'], ['Ctrl + Shift + Z', '重做'], ['Ctrl + S', '保存工程'], ['?', '打开 / 关闭快捷键面板']
           ].map(([k, v]) => <div key={k} className="shortcut-row"><kbd>{k}</kbd><span>{v}</span></div>)}
         </div>
