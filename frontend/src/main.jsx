@@ -838,6 +838,11 @@ function StudioFrame({ project, dirty, mode, onModeChange, go, health, left, rig
       ['新建项目（向导）', '/new'],
       ['打开工程库', '/projects'],
       '-',
+      ...(onEditAction ? [
+        ['导入音频 / 视频…', 'act:importMedia'],
+        ['导入字幕文件…', 'act:importSubtitle'],
+        '-',
+      ] : []),
       ...(onSave ? [['保存', 'save'], ['另存为（副本）', 'saveas']] : []),
       ...(onClose ? [['关闭项目', 'close']] : []),
       ...(onEditAction ? [['项目设置（画布规格）', 'act:openCanvas']] : []),
@@ -2482,12 +2487,32 @@ function Editor() {
   };
   // 编辑菜单注入的轨道/贴纸动作；返回 true 表示已处理（不再按路由跳转）
   const stickerFileRef = React.useRef(null);
+  const mediaImportRef = React.useRef(null);
+  const subtitleImportRef = React.useRef(null);
+  // 文件 > 导入字幕文件：复用 parseAny（保留 ASS 卡拉OK / 词级时间戳），再回写当前轨
+  const importSubtitleFile = async (file) => {
+    if (!file) return;
+    try {
+      const txt = await file.text();
+      let rows = [];
+      const parseAny = window.ABS?.Formats?.parseAny;
+      if (parseAny) rows = parseAny(file.name, txt) || [];
+      if (!rows.length) rows = parseSubtitleText(txt, duration);
+      if (!rows.length) { setLyricMsg('未能从文件中解析出字幕'); return; }
+      patchSubs(() => rows, true);
+      setWordRowId(rows[0].id); setTime(0); setPlaying(false);
+      setLyricMsg('已导入字幕文件 ' + file.name + ' · ' + rows.length + ' 行（保留原时间码与逐字时间戳）');
+    } catch (e) { setLyricMsg('字幕文件解析失败：' + (e.message || e)); }
+  };
   const handleEditAction = (act) => {
     if (act === 'act:addCaptionTrack') { openAddTrackDialog('caption'); return true; }
     if (act === 'act:addImageTrack') { openAddTrackDialog('sticker'); return true; }
     if (act === 'act:openSceneLib') { setInspector('template'); setTplView('scene'); return true; }
     if (act === 'act:openTrackMgr') { setInspector('track'); return true; }
     if (act === 'act:openCanvas') { setShowCanvas(true); return true; }
+    // 文件 > 导入：触发隐藏文件选择器，绑定既有处理逻辑
+    if (act === 'act:importMedia') { mediaImportRef.current?.click(); return true; }
+    if (act === 'act:importSubtitle') { subtitleImportRef.current?.click(); return true; }
     // 顶部「工具」菜单：在右侧属性区单独显示对应可编辑内容
     if (act === 'act:inspectorWord') { setInspector('mode'); return true; }
     if (act === 'act:inspectorTools') { setInspector('tools'); return true; }
@@ -3824,6 +3849,10 @@ function Editor() {
   const center = <div className="stage">
     <input ref={stickerFileRef} type="file" accept="image/*" hidden
       onChange={e => { uploadSticker(e.target.files[0]); e.target.value = ''; }} />
+    <input ref={mediaImportRef} type="file" accept="audio/*,video/*" hidden
+      onChange={e => { bindLocalMedia(e.target.files[0] || null); e.target.value = ''; }} />
+    <input ref={subtitleImportRef} type="file" accept=".srt,.vtt,.ass,.ssa,.lrc,.ksc,.ttml,.dfxp,.imsc,.xml,.json,.txt,.sbv,.smi,.sub" hidden
+      onChange={e => { importSubtitleFile(e.target.files[0] || null); e.target.value = ''; }} />
     <div ref={stageCanvasRef} className={'stage-canvas' + (dragOver ? ' dragging' : '') + (!mediaUrl ? ' empty' : '')}
       onWheel={onStageWheel}
       onDragOver={e => { e.preventDefault(); setDragOver(true); }}
