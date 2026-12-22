@@ -345,31 +345,13 @@ export function ExportCenter() {
   const [cleanupBusy, setCleanupBusy] = useState(false);
   const [backendFormats, setBackendFormats] = useState([]);
   const [exportEngine, setExportEngine] = useState('后端引擎');
-  const [tasks, setTasks] = useState([]);
-  const [backups, setBackups] = useState([]);
-  const [backupScope, setBackupScope] = useState('projects');
-  const [backupBusy, setBackupBusy] = useState(false);
   const loadStorage = useCallback(() => {
     api.storageStats().then(setStorage).catch(() => setStorage(null));
   }, []);
-  const loadTasks = useCallback(() => {
-    api.taskList().then(setTasks).catch(() => setTasks([]));
-  }, []);
-  const loadBackups = useCallback(() => {
-    api.backups().then(setBackups).catch(() => setBackups([]));
-  }, []);
-  useEffect(() => { loadStorage(); loadTasks(); loadBackups(); }, [loadStorage, loadTasks, loadBackups]);
+  useEffect(() => { loadStorage(); }, [loadStorage]);
   useEffect(() => {
     api.formats().then(list => { if (list?.length) { setBackendFormats(list); setExportEngine('后端引擎'); } })
       .catch(() => setExportEngine('离线降级'));
-  }, []);
-  // 侧边栏「系统运维」组的 focus 直达：跳到这里后滚动到对应区块
-  useEffect(() => {
-    const target = sessionStorage.getItem('abusub.focus');
-    if (!target) return;
-    sessionStorage.removeItem('abusub.focus');
-    const el = document.getElementById('focus-' + target);
-    if (el) setTimeout(() => el.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
   }, []);
   const p = project;
   const legacyExporters = (window.ABS && window.ABS.Formats && window.ABS.Formats.exporters) || {};
@@ -388,9 +370,9 @@ export function ExportCenter() {
       while (Date.now() < deadline) {
         await new Promise(r => setTimeout(r, 800));
         const t = await api.taskStatus(taskId);
-        if (t?.status === 'done') { setVideoResult(t.result); setVideoProgress(null); loadTasks(); return; }
+        if (t?.status === 'done') { setVideoResult(t.result); setVideoProgress(null); return; }
         if (t?.status === 'error' || t?.status === 'interrupted') {
-          loadTasks(); throw new Error(t.error || '渲染失败');
+          throw new Error(t.error || '渲染失败');
         }
         setVideoProgress({ pct: t?.progress || 0, label: t?.label || '渲染中…' });
       }
@@ -552,44 +534,92 @@ export function ExportCenter() {
         </> : <div className="hint-block">存储统计加载中…</div>}
       </div>
 
-      <div id="focus-tasks" className="sec-title" style={{ marginTop: 26, scrollMarginTop: 16 }}>任务中心 <span className="count">导出队列 · 可重试 / 取消</span></div>
+    </div>
+  );
+}
+
+/* ============ 任务中心（独立页面：导出队列 · 可重试 / 取消）============ */
+export function TaskCenterPage() {
+  const [tasks, setTasks] = useState([]);
+  const [busy, setBusy] = useState(false);
+  const loadTasks = useCallback(() => {
+    api.taskList().then(setTasks).catch(() => setTasks([]));
+  }, []);
+  useEffect(() => { loadTasks(); }, [loadTasks]);
+  const taskAction = async (fn, id, failMsg) => {
+    setBusy(true);
+    try { await fn(id); loadTasks(); }
+    catch (e) { alert(failMsg + '：' + (e.message || e)); }
+    finally { setBusy(false); }
+  };
+  const statusName = {
+    pending: '等待中', queued: '排队中', running: '运行中',
+    done: '已完成', error: '失败', interrupted: '已中断', cancelled: '已取消',
+  };
+  const when = (ms) => ms ? new Date(ms).toLocaleString('zh-CN', { hour12: false }) : '—';
+  return (
+    <div className="page wide-page">
+      <div className="page-head row">
+        <div><h2>任务中心</h2><p>导出队列 · 共 {tasks.length} 条任务 · 可重试 / 取消</p></div>
+        <div className="head-actions"><button className="btn" onClick={loadTasks}>刷新任务列表</button></div>
+      </div>
       <div className="panel">
-        <div className="review-toolbar"><button className="btn mini" onClick={loadTasks}>刷新任务列表</button></div>
-        {tasks.length ? <div className="task-list">
-          {tasks.slice(0, 12).map(t => <div key={t.id} className="task-row">
+        {tasks.length ? <div className="task-table">
+          <div className="task-thead"><span>任务 ID</span><span>任务说明</span><span>进度</span><span>状态</span><span>创建时间</span><span>操作</span></div>
+          {tasks.map(t => <div key={t.id} className="task-row">
             <span className="task-id">{t.id}</span>
-            <span className="task-label">{t.label || t.kind || '任务'}</span>
-            <span className={'task-status ' + t.status}>{t.status}</span>
-            {['error', 'interrupted', 'cancelled'].includes(t.status) && <button className="btn mini"
-              onClick={async () => { try { await api.taskRetry(t.id); loadTasks(); } catch (e) { alert('重试失败：' + e.message); } }}>重试</button>}
-            {['queued', 'pending'].includes(t.status) && <button className="btn mini"
-              onClick={async () => { try { await api.taskCancel(t.id); loadTasks(); } catch (e) { alert('取消失败：' + e.message); } }}>取消</button>}
+            <span className="task-label">{t.label || t.kind || '任务'}{t.error && <small className="task-err">{t.error}</small>}</span>
+            <span className="task-progress">{Math.round(Number(t.progress) || 0)}%</span>
+            <span className={'task-status ' + t.status}>{statusName[t.status] || t.status}</span>
+            <span className="task-time">{when(t.createdAt)}</span>
+            <span className="task-acts">
+              {['error', 'interrupted', 'cancelled'].includes(t.status) && <button className="btn mini" disabled={busy}
+                onClick={() => taskAction(api.taskRetry, t.id, '重试失败')}>重试</button>}
+              {['queued', 'pending'].includes(t.status) && <button className="btn mini" disabled={busy}
+                onClick={() => taskAction(api.taskCancel, t.id, '取消失败')}>取消</button>}
+            </span>
           </div>)}
         </div> : <div className="hint-block">暂无渲染任务。视频成片提交后会出现在这里。</div>}
       </div>
+    </div>
+  );
+}
 
-      <div id="focus-backup" className="sec-title" style={{ marginTop: 26, scrollMarginTop: 16 }}>数据备份与恢复 <span className="count">工业级可恢复性</span></div>
-      <div className="panel">
-        <div className="review-toolbar">
-          <label>备份范围 <select value={backupScope} onChange={e => setBackupScope(e.target.value)}>
+/* ============ 数据备份与恢复（独立页面：工业级可恢复性）============ */
+export function BackupPage() {
+  const [backups, setBackups] = useState([]);
+  const [scope, setScope] = useState('projects');
+  const [busy, setBusy] = useState(false);
+  const loadBackups = useCallback(() => {
+    api.backups().then(setBackups).catch(() => setBackups([]));
+  }, []);
+  useEffect(() => { loadBackups(); }, [loadBackups]);
+  return (
+    <div className="page wide-page">
+      <div className="page-head row">
+        <div><h2>数据备份与恢复</h2><p>工业级可恢复性 · 交稿前创建一份工程备份</p></div>
+        <div className="head-actions">
+          <label className="backup-scope">备份范围 <select value={scope} onChange={e => setScope(e.target.value)}>
             <option value="projects">工程 / 版本 / 模板 / 直播 / 任务</option>
             <option value="full">全量（含素材与成片）</option>
           </select></label>
-          <button className="btn mini" disabled={backupBusy} onClick={async () => {
-            setBackupBusy(true);
-            try { await api.createBackup(backupScope); loadBackups(); }
-            catch (e) { alert('备份失败：' + e.message); }
-            finally { setBackupBusy(false); }
-          }}>{backupBusy ? '备份中…' : '创建备份'}</button>
+          <button className="btn primary" disabled={busy} onClick={async () => {
+            setBusy(true);
+            try { await api.createBackup(scope); loadBackups(); }
+            catch (e) { alert('备份失败：' + (e.message || e)); }
+            finally { setBusy(false); }
+          }}>{busy ? '备份中…' : '创建备份'}</button>
         </div>
+      </div>
+      <div className="panel">
         {backups.length ? <div className="backup-list">
           {backups.map(b => <div key={b.file} className="backup-row">
             <span>{b.file}</span><span>{(b.size / 1048576).toFixed(1)} MB</span>
             <a href={api.backupUrl(b.file)} download>下载</a>
             <button className="btn mini" onClick={async () => {
               if (!window.confirm('从「' + b.file + '」恢复？会覆盖同名文件，系统会自动先备份当前数据。')) return;
-              try { const r = await api.restoreBackup(b.file); alert('已恢复 ' + r.restored + ' 个文件'); loadStorage(); loadTasks(); }
-              catch (e) { alert('恢复失败：' + e.message); }
+              try { const r = await api.restoreBackup(b.file); alert('已恢复 ' + r.restored + ' 个文件'); loadBackups(); }
+              catch (e) { alert('恢复失败：' + (e.message || e)); }
             }}>恢复</button>
           </div>)}
         </div> : <div className="hint-block">还没有备份。建议交稿前创建一份工程备份。</div>}

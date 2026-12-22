@@ -12,7 +12,7 @@ import { DEFAULT_INTRO, DEFAULT_OUTRO, cardOf, cardDuration, cardWindow, cardVis
 import './style.css';
 import { AppCtx } from './app-context.js';
 import { fmt, formatDur, isPunched } from './helpers.js';
-import { QCPage, BilingualPage, ReviewPage, ExportCenter } from './pages.jsx';
+import { QCPage, BilingualPage, ReviewPage, ExportCenter, TaskCenterPage, BackupPage } from './pages.jsx';
 
 /* ============ hash 路由 ============ */
 // hash 形如 #/new?mode=media：拆出 path 供路由匹配，query 供页面读取
@@ -56,8 +56,8 @@ const NAV = [
   ]},
   { group: '系统运维', items: [
     { icon: '◈', label: '系统诊断', tone: 'cyan',   help: 'diagnostics' },
-    { icon: '⛃', label: '数据备份', tone: 'violet', focus: 'backup' },
-    { icon: '≡', label: '任务中心', tone: 'green',  focus: 'tasks' },
+    { icon: '⛃', label: '数据备份', tone: 'violet', path: '/backup' },
+    { icon: '≡', label: '任务中心', tone: 'green',  path: '/tasks' },
   ]},
   { group: '支持', items: [
     { path: '/help',  icon: '?',  label: '帮助',             tone: 'amber' },
@@ -721,7 +721,6 @@ function Shell({ go, children }) {
   // help 走帮助弹窗事件；focus 先跳导出中心再滚动定位；blank 新建空白工程。
   const activateNav = (it) => {
     if (it.help) { window.dispatchEvent(new CustomEvent('abusub:help', { detail: it.help })); return; }
-    if (it.focus) { sessionStorage.setItem('abusub.focus', it.focus); go('/export'); return; }
     if (it.blank) { createDraft(); return; }
     go(it.path);
   };
@@ -897,8 +896,6 @@ function StudioFrame({ project, dirty, mode, onModeChange, go, health, left, rig
     setOpenMenu(null);
     switch (action) {
       case 'help:diagnostics': openHelp('diagnostics'); break;
-      case 'focus:backup': sessionStorage.setItem('abusub.focus', 'backup'); go('/export'); break;
-      case 'focus:tasks': sessionStorage.setItem('abusub.focus', 'tasks'); go('/export'); break;
       case 'save': if (onSave) onSave(); break;
       case 'saveas': if (onSaveAs) onSaveAs(); break;
       case 'undo': if (onUndo) onUndo(); break;
@@ -1007,8 +1004,8 @@ function StudioFrame({ project, dirty, mode, onModeChange, go, health, left, rig
     { label: '工作区', items: [
       // 系统运维组：自检 → 队列 → 数据，与左侧导航「系统运维」组对齐
       ['系统诊断', 'help:diagnostics'],
-      ['任务中心', 'focus:tasks'],
-      ['数据备份', 'focus:backup'],
+      ['任务中心', '/tasks'],
+      ['数据备份', '/backup'],
       '-',
       // 输出场景：工作流终点，收尾
       ['输出窗口', '/output'],
@@ -5434,6 +5431,8 @@ function Root() {
     case '/review': page = <ReviewPage />; break;
     case '/projects': page = <div className="page"><div className="page-head"><h2>工程库</h2><p>工程真实保存在本机后端，可随时打开</p></div><Projects /></div>; break;
     case '/export': page = <ExportCenter />; break;
+    case '/tasks': page = <TaskCenterPage />; break;
+    case '/backup': page = <BackupPage />; break;
     case '/live': page = <LiveStudio />; break;
     case '/output': page = <SimplePage title="输出窗口 / OBS">独立透明输出窗口，可作为 OBS 浏览器源。地址：<code>{location.origin}/output.html</code></SimplePage>; break;
     case '/help': page = <HelpCenter go={go} />; break;
