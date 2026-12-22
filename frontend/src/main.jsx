@@ -881,17 +881,19 @@ function StudioFrame({ project, dirty, mode, onModeChange, go, health, left, rig
       ] : []),
       ...(onUndo && onEditAction ? ['-'] : []),
       ...(onEditAction ? [
-        // 轨道与结构
+        // 轨道结构：真正改变工程结构的动作留在这里；面板/模板入口归到「视图」与属性面板
         ['＋ 新建字幕轨', 'act:addCaptionTrack'],
         ['＋ 添加图片 / 视频轨', 'act:addImageTrack'],
-        ['场景模板（对唱 / 晚会 / 竖排 / 飘动）', 'act:openSceneLib'],
-        ['轨道与贴纸管理', 'act:openTrackMgr'],
       ] : []),
       ...(onEditAction || onUndo ? [] : [['在编辑器中打开', '/editor']]),
     ] },
     { label: '视图', items: [
       ['恢复默认窗口', 'resetLayout'],
-      ...(onEditAction ? ['-', ['全屏预览', 'act:fullscreen']] : []),
+      ...(onEditAction ? [
+        '-',
+        ['全屏预览', 'act:fullscreen'],
+        ['轨道与贴纸面板', 'act:openTrackMgr'],
+      ] : []),
     ] },
     { label: '工具', items: [
       ...(onEditAction ? [
@@ -2592,7 +2594,6 @@ function Editor() {
     if (act === 'act:findReplace') { setInspector('tools'); return true; }
     if (act === 'act:addCaptionTrack') { openAddTrackDialog('caption'); return true; }
     if (act === 'act:addImageTrack') { openAddTrackDialog('sticker'); return true; }
-    if (act === 'act:openSceneLib') { setInspector('template'); setTplView('scene'); return true; }
     if (act === 'act:openTrackMgr') { setInspector('track'); return true; }
     if (act === 'act:openCanvas') { setShowCanvas(true); return true; }
     // 文件 > 导入：触发隐藏文件选择器，绑定既有处理逻辑
