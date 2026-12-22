@@ -1019,7 +1019,8 @@ body{font-size:var(--fs-md);line-height:1.5}
 .hero p{font-size:16px}
 .hero-badge{font-size:11px;margin-bottom:20px}
 
-/* ---------- 帮助中心 ---------- */
+/* ---------- 帮助中心与关于页 ---------- */
+.help-page .panel{max-width:none}
 .help-hero{padding:30px 34px;margin-bottom:16px;background:linear-gradient(120deg,var(--panel),var(--panel2))}
 .help-hero-title{font-size:21px;font-weight:700;letter-spacing:-.01em}
 .help-hero-sub{color:var(--muted);font-size:13px;margin-top:8px}

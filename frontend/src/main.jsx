@@ -4836,7 +4836,7 @@ const HELP_SECTIONS = [
 ];
 function HelpCenter({ go }) {
   const jump = (id) => { const el = document.getElementById('help-' + id); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
-  return <div className="page">
+  return <div className="page help-page">
     <div className="page-head"><h2>帮助中心</h2><p>AbuSubtitle 工业级字幕工作站 v2.1 · 本机 GPU 推理 · 工程保存在本机</p></div>
     <div className="help-hero panel">
       <div className="help-hero-title">把文本变成有时间的字幕，再送到画面上。</div>
@@ -4878,7 +4878,7 @@ function AboutPage({ go }) {
     ['推理设备', info?.gpu === 'cuda' ? 'GPU (CUDA)' : (info?.gpu || '—')],
     ['引擎状态', info?.engine || '—'],
   ];
-  return <div className="page">
+  return <div className="page help-page">
     <div className="page-head"><h2>关于 AbuSubtitle</h2><p>工业级字幕工作站 · 本机离线推理 · 工程保存在本机</p></div>
     <div className="help-hero panel">
       <div className="help-hero-title">把文本变成有时间的字幕，再送到画面上。</div>
