@@ -27,6 +27,8 @@ jobs:
         run: npm --prefix frontend ci
 
       - name: Run full regression suite
+        env:
+          PYTHONIOENCODING: utf-8
         run: python tests/run_all.py
 
       - name: Build frontend

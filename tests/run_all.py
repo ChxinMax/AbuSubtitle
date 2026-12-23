@@ -11,6 +11,10 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 PY = sys.executable
+# Windows 控制台默认代码页可能是 cp1252，强制 UTF-8 输出，避免中文用例名编码崩溃
+for _stream in (sys.stdout, sys.stderr):
+    if hasattr(_stream, "reconfigure"):
+        _stream.reconfigure(encoding="utf-8", errors="replace")
 
 TESTS = [
     ("build_ass 导出回归", os.path.join(HERE, "parity", "test_build_ass.py")),
@@ -35,12 +39,16 @@ TESTS = [
 
 
 def main():
+    # Windows / PowerShell 默认代码页可能是 cp1252，统一子进程输出为 UTF-8，
+    # 避免中文用例名与非 ASCII 符号触发 UnicodeEncodeError。
+    env = os.environ.copy()
+    env["PYTHONIOENCODING"] = "utf-8"
     results = []
     for name, path in TESTS:
         print("\n" + "=" * 60)
-        print("▶ " + name)
+        print("> " + name)
         print("=" * 60)
-        r = subprocess.run([PY, path], cwd=ROOT)
+        r = subprocess.run([PY, path], cwd=ROOT, env=env)
         results.append((name, r.returncode))
     print("\n" + "=" * 60)
     print("汇总")
