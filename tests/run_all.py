@@ -30,6 +30,7 @@ TESTS = [
     ("SMPTE 时间码前后端对拍", os.path.join(HERE, "parity", "test_timecode.py")),
     ("HTTP 令牌与 Host 鉴权", os.path.join(HERE, "parity", "test_http_auth.py")),
     ("真实服务 API 冒烟", os.path.join(HERE, "parity", "test_api_smoke.py")),
+    ("实时直播 WebSocket 状态广播", os.path.join(HERE, "parity", "test_live_ws.py")),
 ]
 
 

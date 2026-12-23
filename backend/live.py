@@ -15,15 +15,30 @@ import socket
 
 LIVE_DIR = TMP_DIR = APP_TOKEN = None
 get_engine = project_path = None
+_FALLBACK_LOCK = threading.RLock()
+# 从 server.py 注入的引擎上下文 getter（拆出模块后不得直接引用 server 全局）
+get_engine_state = lambda: {"status": "idle", "detail": ""}
+get_engine_obj = lambda: None
+get_model_lock = lambda: _FALLBACK_LOCK
+get_post_rules = lambda: []
+snapshot_version_fn = lambda pid, p: None
 
 
-def configure(live_dir, tmp_dir, get_engine_fn, project_path_fn, app_token):
+def configure(live_dir, tmp_dir, get_engine_fn, project_path_fn, app_token,
+              engine_state_fn=None, engine_obj_fn=None, model_lock_fn=None,
+              post_rules_fn=None, snapshot_version_fn_arg=None):
     global LIVE_DIR, TMP_DIR, get_engine, project_path, APP_TOKEN
+    global get_engine_state, get_engine_obj, get_model_lock, get_post_rules, snapshot_version_fn
     LIVE_DIR = live_dir
     TMP_DIR = tmp_dir
     get_engine = get_engine_fn
     project_path = project_path_fn
     APP_TOKEN = app_token
+    if engine_state_fn: get_engine_state = engine_state_fn
+    if engine_obj_fn: get_engine_obj = engine_obj_fn
+    if model_lock_fn: get_model_lock = model_lock_fn
+    if post_rules_fn: get_post_rules = post_rules_fn
+    if snapshot_version_fn_arg: snapshot_version_fn = snapshot_version_fn_arg
 
 # ---------- 实时直播字幕：双协议（HTTP API + WebSocket）----------
 # 浏览器/麦克风用 WebSocket 推 16kHz PCM16，服务端用同一个 faster-whisper 模型做
@@ -207,8 +222,8 @@ class LiveSession:
 
     def status(self, **extra):
         msg = {"type": "status", "running": self.running, "language": self.language,
-               "latency": self.latency, "engine": _engine_state["status"],
-               "device": (_engine or {}).get("device", ""), "error": self.error,
+               "latency": self.latency, "engine": get_engine_state()["status"],
+               "device": (get_engine_obj() or {}).get("device", ""), "error": self.error,
                "count": len(self.subtitles)}
         msg.update(extra)
         self.broadcast(msg)
@@ -304,7 +319,7 @@ class LiveSession:
             try:
                 eng = get_engine(model_key or None)
                 if eng is None:
-                    raise RuntimeError(_engine_state["detail"] or "识别引擎不可用")
+                    raise RuntimeError(get_engine_state()["detail"] or "识别引擎不可用")
                 rel_words = self._transcribe(temp_path, pcm, eng, language, hotwords)
             except Exception as e:
                 msg = str(e)[:240]
@@ -360,7 +375,7 @@ class LiveSession:
             hp = hotwords or self.hotwords
             if hp:
                 kwargs["initial_prompt"] = str(hp)[:400]
-            with _model_lock:
+            with get_model_lock():
                 segments, _info = eng["model"].transcribe(path, **kwargs)
                 words = []
                 for seg in segments:
@@ -386,7 +401,7 @@ class LiveSession:
         first, last = self.pending[0], self.pending[-1]
         text = _join_words(self.pending)
         # 后处理纠错：应用用户规则（与文件识别共用 _post_rules）
-        for a, b in _post_rules:
+        for a, b in get_post_rules():
             if a and a in text:
                 text = text.replace(a, b)
         gaps = [max(0.0, self.pending[i]["start"] - self.pending[i - 1]["end"])
@@ -518,7 +533,7 @@ def save_live_project(sid, name=None, style=None):
         json.dump(p, f, ensure_ascii=False, indent=2)
     os.replace(tmp, pp)
     try:
-        snapshot_version(pid, p)
+        snapshot_version_fn(pid, p)
     except Exception:
         pass
     return p

@@ -1209,7 +1209,9 @@ from live import WS_GUID, CJK_RE, SENT_END_RE, _safe_live_id, _pcm_to_wav, _join
 audio_analysis.configure(BACKEND, find_ffmpeg)
 ass_render.configure(TMP_DIR, normalize_font)
 media_render.configure(EXPORT_DIR, MEDIA_DIR, TMP_DIR, ass_font_opt, check_project_fonts, find_ffmpeg)
-live.configure(LIVE_DIR, TMP_DIR, get_engine, project_path, APP_TOKEN)
+live.configure(LIVE_DIR, TMP_DIR, get_engine, project_path, APP_TOKEN,
+               lambda: _engine_state, lambda: _engine, lambda: _model_lock,
+               lambda: _post_rules, snapshot_version)
 
 
 # ---------- HTTP ----------
