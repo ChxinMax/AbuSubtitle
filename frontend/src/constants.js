@@ -6,6 +6,9 @@ export const APP_NAME = '工业级字幕工作站';
 export const APP_VERSION = 'V1.0';
 export const APP_TITLE = APP_NAME + ' ' + APP_VERSION;
 export const APP_FULL = APP_BRAND + ' ' + APP_TITLE;
+// GitHub 仓库地址预留位：与后端 APP_GITHUB_URL（环境变量 ABSUB_GITHUB_URL）同源，
+// 仓库建好后改这一处即可；运行时以后端 /api/config 下发值为准。
+export const APP_GITHUB_URL = 'https://github.com/ChxinMax';
 
 export const NAV = [
   { group: '创作中心', items: [

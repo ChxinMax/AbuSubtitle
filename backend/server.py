@@ -258,6 +258,9 @@ APP_NAME = "工业级字幕工作站"
 APP_VERSION = "V1.0"
 APP_TITLE = APP_NAME + " " + APP_VERSION
 APP_FULL = APP_BRAND + " " + APP_TITLE
+# GitHub 仓库地址预留位：与前端 constants.js 的 APP_GITHUB_URL 同源，
+# 建好仓库后只需改这里或设置环境变量 ABSUB_GITHUB_URL，无需改代码。
+APP_GITHUB_URL = (os.environ.get("ABSUB_GITHUB_URL") or "https://github.com/ChxinMax").strip()
 APP_TOKEN = secrets.token_hex(24)
 
 # 静态资源白名单目录（不暴露 backend/data、.venv、.git 等）
@@ -1372,6 +1375,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         if path == "/api/config":
             self._json({"ok": True, "build": BUILD, "token": APP_TOKEN,
+                        "githubUrl": APP_GITHUB_URL,
                         "asrMode": "server", "engine": _engine_state["status"],
                         "activeModel": _active_model, "hotwords": _hotwords,
                         "postRules": _post_rules})

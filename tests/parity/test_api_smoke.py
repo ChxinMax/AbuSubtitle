@@ -75,6 +75,18 @@ class ApiSmokeTest(unittest.TestCase):
         _, health = get_json(self.base, "/api/health")
         self.assertIn('<meta name="abs-build" content="%s">' % health["build"], html)
 
+    def test_github_url_reserved(self):
+        """关于页/帮助中心/首页的 GitHub 地址须与后端配置同源。"""
+        _, cfg = get_json(self.base, "/api/config")
+        url = cfg.get("githubUrl", "")
+        self.assertTrue(url.startswith("https://github.com/"), url)
+        const_js = (Path(ROOT) / "frontend" / "src" / "constants.js").read_text(encoding="utf-8")
+        self.assertIn("APP_GITHUB_URL = '%s'" % url, const_js)
+        home = (Path(ROOT) / "home.html").read_text(encoding="utf-8")
+        self.assertIn('href="%s"' % url, home)
+        help_jsx = (Path(ROOT) / "frontend" / "src" / "components" / "Help.jsx").read_text(encoding="utf-8")
+        self.assertIn("APP_GITHUB_URL", help_jsx)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

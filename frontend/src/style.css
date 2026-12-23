@@ -1063,8 +1063,9 @@ body{font-size:var(--fs-md);line-height:1.5}
 .help-hero-title{font-size:21px;font-weight:700;letter-spacing:-.01em}
 .help-hero-sub{color:var(--muted);font-size:13px;margin-top:8px}
 .help-hero-actions{display:flex;gap:10px;margin-top:18px;flex-wrap:wrap}
-.help-hero-actions button,.help-foot button{padding:8px 16px;border:1px solid var(--accent);color:var(--accent);border-radius:8px;font-size:13px;background:transparent;cursor:pointer}
-.help-hero-actions button:hover,.help-foot button:hover{background:rgba(255,176,32,.12)}
+.help-hero-actions button,.help-foot button,.help-github-link{display:inline-flex;align-items:center;padding:8px 16px;border:1px solid var(--accent);color:var(--accent);border-radius:8px;font-size:13px;background:transparent;cursor:pointer;text-decoration:none}
+.help-hero-actions button:hover,.help-foot button:hover,.help-github-link:hover{background:rgba(255,176,32,.12)}
+.help-foot-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .help-quick{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;padding:16px;margin-bottom:16px}
 .help-quick button{display:flex;flex-direction:column;align-items:flex-start;gap:4px;padding:14px;border:1px solid var(--line);border-radius:10px;background:var(--panel2);cursor:pointer;text-align:left;color:var(--text)}
 .help-quick button:hover{border-color:var(--accent)}
@@ -1419,6 +1420,8 @@ body.abusub-resizing-h,body.abusub-resizing-h *{cursor:row-resize!important;user
 }
 .help-modal-body{padding:18px 20px;overflow:auto;flex:1}
 .about-val{font:12px var(--font-mono,#monospace);color:var(--text)!important}
+.about-link{font:12px var(--font-mono,#monospace);color:var(--accent)!important;text-decoration:none;word-break:break-all}
+.about-link:hover{text-decoration:underline}
 .help-log-path{
   font:10px var(--font-mono,#monospace);color:var(--studio-muted,#8a94a5);
   margin-bottom:8px;word-break:break-all

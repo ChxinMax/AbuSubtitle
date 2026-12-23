@@ -1,6 +1,6 @@
 // frontend/src/components/Help.jsx · AbuSubtitle 工业级字幕工作站 V1.0
 import React, { useState, useEffect } from 'react';
-import { APP_BRAND, APP_TITLE, APP_FULL } from '../constants.js';
+import { APP_BRAND, APP_TITLE, APP_FULL, APP_GITHUB_URL } from '../constants.js';
 import { api } from '../api.js';
 
 export function SimplePage({ title, children }) {
@@ -62,7 +62,10 @@ export function HelpCenter({ go }) {
     </section>)}
     <div className="help-foot panel">
       <span>还没找到答案？到「工作区 → 系统诊断」跑一次链路自检，必要时展开运行日志。</span>
-      <button onClick={() => go('/editor')}>打开字幕编辑器</button>
+      <div className="help-foot-actions">
+        <a className="help-github-link" href={APP_GITHUB_URL} target="_blank" rel="noopener noreferrer">GitHub 仓库 ↗</a>
+        <button onClick={() => go('/editor')}>打开字幕编辑器</button>
+      </div>
     </div>
   </div>;
 }
@@ -75,6 +78,7 @@ export function AboutPage({ go }) {
       .then(([h, c]) => setInfo({ ...h, ...c }))
       .catch(e => setInfo({ error: e.message }));
   }, []);
+  const githubUrl = info?.githubUrl || APP_GITHUB_URL;
   const rows = [
     ['品牌标识', APP_BRAND],
     ['应用版本', APP_FULL],
@@ -83,6 +87,7 @@ export function AboutPage({ go }) {
     ['推理模式', info?.engineMode || info?.asrMode || '—'],
     ['推理设备', info?.gpu === 'cuda' ? 'GPU (CUDA)' : (info?.gpu || '—')],
     ['引擎状态', info?.engine || '—'],
+    ['GitHub 仓库', githubUrl, 'link'],
   ];
   return <div className="page help-page">
     <div className="page-head"><h2>关于 AbuSubtitle</h2><p>{APP_TITLE} · 本机离线推理 · 工程保存在本机</p></div>
@@ -92,16 +97,21 @@ export function AboutPage({ go }) {
       <div className="help-hero-actions">
         <button onClick={() => go('/help')}>使用帮助</button>
         <button onClick={() => go('/editor')}>打开字幕编辑器</button>
+        <a className="help-github-link" href={githubUrl} target="_blank" rel="noopener noreferrer">GitHub 仓库 ↗</a>
       </div>
     </div>
     <section className="help-section panel">
       <div className="help-section-head"><span>01</span><h3>版本与运行环境</h3><small>当前本机实例</small></div>
       <div className="help-points">
-        {rows.map(([k, v]) => <div className="help-point" key={k}><b>{k}</b><span className="about-val">{v}</span></div>)}
+        {rows.map(([k, v, kind]) => <div className="help-point" key={k}><b>{k}</b>
+          {kind === 'link'
+            ? <a className="about-link" href={v} target="_blank" rel="noopener noreferrer">{v} ↗</a>
+            : <span className="about-val">{v}</span>}
+        </div>)}
       </div>
     </section>
     <div className="help-foot panel">
-      <span>{info?.error ? '读取版本信息失败：' + info.error : '以上信息来自本机后端实时接口。'}</span>
+      <span>{info?.error ? '读取版本信息失败：' + info.error : '以上信息来自本机后端实时接口；仓库地址可在后端以 ABSUB_GITHUB_URL 覆盖。'}</span>
       <button onClick={() => go('/help')}>帮助中心</button>
     </div>
   </div>;
