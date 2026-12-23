@@ -24,6 +24,26 @@
 
 固定七区：①全局操作栏（含模式切换） ②项目标题栏 ③编辑工作台 ④预览窗区 ⑤属性面板区 ⑥时间轴工具条 ⑦时间轴区。
 
+## 界面预览
+
+以下均为工作站真实界面截图（编辑器使用演示工程展示逐字时间轴与卡拉 OK 预览）：
+
+**工作台首页**
+
+![工作台首页](./docs/screenshots/01-dashboard.png)
+
+**七区编辑工作台**：文本编辑、画布预览、属性面板、波形与时间轴同屏
+
+![七区编辑工作台](./docs/screenshots/02-editor.png)
+
+**导出中心**：22 种字幕格式与 ffmpeg 烧录 / 绿幕成片
+
+![导出中心](./docs/screenshots/03-export.png)
+
+**系统诊断**：关键链路自检、运行环境与存储空间
+
+![系统诊断](./docs/screenshots/04-diagnostics.png)
+
 ## 快速开始
 
 ### 方式一：Windows 免安装整包（推荐）
@@ -65,6 +85,7 @@ AbuSubtitle/
 ├── dist/                   # 构建产物，由服务端直接托管
 ├── tests/                  # 18 组回归（含 API/WebSocket 冒烟、SMPTE 对拍）
 ├── tools/                  # 环境安装、服务启动与整包封装脚本
+├── docs/screenshots/       # README 界面预览图
 ├── .github/workflows/ci.yml
 └── 使用说明.md
 ```

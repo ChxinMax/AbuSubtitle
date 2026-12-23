@@ -1206,11 +1206,17 @@ export function Editor() {
   };
   const addAnchor = () => setSyncAnchors(arr => [...arr, { from: +timeRef.current.toFixed(4), to: +timeRef.current.toFixed(4) }]);
   const removeAnchor = (idx) => setSyncAnchors(arr => arr.length <= 2 ? arr : arr.filter((_, i) => i !== idx));
-  // QC：实时结果（useMemo 语义，用 qcRefresh 强制刷新）
-  const qcResult = React.useMemo(() => {
-    if (!QC || !QC.check || !p) return null;
-    try { return QC.check(p); } catch (e) { return null; }
-  }, [p, qcRefresh, QC]);
+  // QC：实时结果（后端引擎单一真源，防抖 400ms，用 qcRefresh 强制刷新）
+  const [qcResult, setQcResult] = useState(null);
+  useEffect(() => {
+    if (!p) { setQcResult(null); return; }
+    let alive = true;
+    const timer = setTimeout(() => {
+      api.qcCheck(p).then(r => { if (alive) setQcResult(r.result || null); })
+        .catch(() => { if (alive) setQcResult(null); });
+    }, 400);
+    return () => { alive = false; clearTimeout(timer); };
+  }, [p, qcRefresh]);
   // QC 修复：按 issue code 逐条修复；返回 {fixed, remain}
   const qcFixIssue = (issue) => {
     if (!issue || !issue.lineId) return;
@@ -1219,7 +1225,7 @@ export function Editor() {
       patchSubs(ss => ss.map(s => s.id === issue.lineId ? { ...s, end: +(s.start + 1 / f).toFixed(4) } : s));
     } else if (issue.code === 'OFF_FRAME') {
       patchSubs(ss => ss.map(s => s.id === issue.lineId ? {
-        ...s, start: +QC.snapToFrame(s.start, f).toFixed(4), end: +QC.snapToFrame(s.end, f).toFixed(4)
+        ...s, start: +snapToFrame(s.start, f).toFixed(4), end: +snapToFrame(s.end, f).toFixed(4)
       } : s));
     } else if (issue.code === 'OVERLAP') {
       // 把本行起点拉到上一行结束 + 最小间隔
@@ -1234,7 +1240,7 @@ export function Editor() {
         ? { ...s, text: String(s.text || '').replace(/[，。、；：,;:]+$/, '') } : s));
     } else if (issue.code === 'TOO_SHORT') {
       patchSubs(ss => ss.map(s => s.id === issue.lineId
-        ? { ...s, end: +(s.start + QC.defaultRules().minDur).toFixed(4) } : s));
+        ? { ...s, end: +(s.start + 0.8).toFixed(4) } : s));
     }
     setQcRefresh(v => v + 1);
   };
