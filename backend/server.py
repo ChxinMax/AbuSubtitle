@@ -616,6 +616,7 @@ def diagnostics():
         runtime_source = "项目虚拟环境（.venv）"
     else:
         runtime_source = "系统 Python"
+    models_list = available_models()
     return {
         "ok": True, "service": "AbuSubtitleStation", "appBrand": APP_BRAND, "appName": APP_NAME, "appVersion": APP_VERSION, "appTitle": APP_FULL, "build": BUILD,
         "runtimeSource": runtime_source,
@@ -626,7 +627,7 @@ def diagnostics():
         "engine": _engine_state["status"], "engineMode": _engine_state["mode"],
         "ffmpeg": ff, "ffmpegReady": bool(ff), "ffmpegSource": ffmpeg_source(ff),
         "projectRoot": ROOT,
-        "models": available_models(), "activeModel": _active_model,
+        "models": models_list, "activeModel": _active_model,
         "bundledFonts": len(BUNDLED_FONT_FILES),
         "frontendBuilt": react_index,
         "tasks": task_summary(),
@@ -634,7 +635,7 @@ def diagnostics():
         "engines": {"subtitleFormats": len(format_engine.EXPORTERS), "qc": "backend"},
         "checks": {
             "ffmpeg": bool(ff), "frontend": react_index,
-            "models": len(available_models()) > 0,
+            "models": any(m["available"] for m in models_list),
             "fonts": len(BUNDLED_FONT_FILES) >= 6,
         },
     }
