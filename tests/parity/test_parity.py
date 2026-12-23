@@ -27,7 +27,7 @@ TOL = 1e-4
 def frontend_cases():
     out = subprocess.run(
         ["node", os.path.join(HERE, "karaoke_cases.mjs")],
-        capture_output=True, text=True, cwd=ROOT,
+        capture_output=True, text=True, encoding="utf-8", cwd=ROOT,
     )
     if out.returncode != 0:
         raise RuntimeError("node 前端用例执行失败: " + out.stderr[-1000:])

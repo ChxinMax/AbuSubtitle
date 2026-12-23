@@ -21,7 +21,7 @@ import server  # noqa: E402
 def frontend_mappings():
     out = subprocess.run(
         ["node", os.path.join(HERE, "font_mappings.mjs")],
-        capture_output=True, text=True, cwd=ROOT,
+        capture_output=True, text=True, encoding="utf-8", cwd=ROOT,
     )
     if out.returncode != 0:
         raise RuntimeError("node 字体映射输出失败: " + out.stderr[-1000:])

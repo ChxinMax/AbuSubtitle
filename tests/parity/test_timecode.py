@@ -27,7 +27,7 @@ def frontend_results():
         "process.stdout.write(JSON.stringify(out));\n"
     )
     r = subprocess.run(["node", "--input-type=module", "-e", js], cwd=ROOT,
-                       capture_output=True, text=True, timeout=30)
+                       capture_output=True, text=True, encoding="utf-8", timeout=30)
     if r.returncode != 0:
         raise RuntimeError("Node 执行 timecode.js 失败: " + (r.stderr or r.stdout))
     return json.loads(r.stdout)
