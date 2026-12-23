@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
 """真实服务启动冒烟：核心 GET/POST 接口、前端产物与构建隔离。"""
 import json
+import os
+import shutil
 import unittest
 import urllib.request
 from pathlib import Path
@@ -36,8 +38,25 @@ class ApiSmokeTest(unittest.TestCase):
     def test_diagnostics_checks(self):
         st, d = get_json(self.base, "/api/diagnostics")
         self.assertEqual(st, 200)
-        for key in ("ffmpeg", "frontend", "models", "fonts"):
-            self.assertTrue(d["checks"][key], "关键链路未就绪: " + key)
+        checks = d["checks"]
+        # 随仓库分发的产物（前端构建、内置字体）在任何环境都必须就绪
+        for key in ("frontend", "fonts"):
+            self.assertTrue(checks[key], "关键链路未就绪: " + key)
+        # ffmpeg 与 ASR 模型不随源码仓库分发，仅在本地确实存在时要求就绪
+        local_ffmpeg = bool(os.environ.get("ABSUB_FFMPEG")) or bool(shutil.which("ffmpeg")) or any(
+            (Path(ROOT) / rel).is_file()
+            for rel in ("bin/ffmpeg.exe", "vendor/ffmpeg/ffmpeg.exe", "ffmpeg.exe")
+        )
+        local_model = any(
+            (Path(ROOT) / rel / "model.bin").is_file()
+            for rel in ("models/whisper-faster", "models/whisper-large-v3-turbo")
+        )
+        if local_ffmpeg:
+            self.assertTrue(checks["ffmpeg"], "本机 ffmpeg 未就绪")
+        if local_model:
+            self.assertTrue(checks["models"], "本机 ASR 模型未就绪")
+        # 与 available_models() 的明细保持同源一致
+        self.assertEqual(checks["models"], any(m["available"] for m in d["models"]))
         self.assertEqual(d["appBrand"], "AbuSubtitle")
         self.assertEqual(d["appVersion"], "V1.0")
         self.assertEqual(d["engines"]["subtitleFormats"], 22)

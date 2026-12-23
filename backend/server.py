@@ -258,9 +258,9 @@ APP_NAME = "工业级字幕工作站"
 APP_VERSION = "V1.0"
 APP_TITLE = APP_NAME + " " + APP_VERSION
 APP_FULL = APP_BRAND + " " + APP_TITLE
-# GitHub 仓库地址预留位：与前端 constants.js 的 APP_GITHUB_URL 同源，
-# 建好仓库后只需改这里或设置环境变量 ABSUB_GITHUB_URL，无需改代码。
-APP_GITHUB_URL = (os.environ.get("ABSUB_GITHUB_URL") or "https://github.com/ChxinMax").strip()
+# GitHub 仓库地址：与前端 constants.js 的 APP_GITHUB_URL 同源，
+# 部署到分叉或镜像时可用环境变量 ABSUB_GITHUB_URL 覆盖，无需改代码。
+APP_GITHUB_URL = (os.environ.get("ABSUB_GITHUB_URL") or "https://github.com/ChxinMax/AbuSubtitle").strip()
 APP_TOKEN = secrets.token_hex(24)
 
 # 静态资源白名单目录（不暴露 backend/data、.venv、.git 等）
